@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 模拟面试官 · 结业答辩项目管理看板</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-light: #64748b;
+      --indigo: #4f46e5;
+      --indigo-soft: #eef2ff;
+      --indigo-border: #c7d2fe;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --rose-border: #fecdd3;
+      --slate-soft: #f1f5f9;
+      --radius: 16px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 20px 48px;
+    }
+
+    /* Executive Header */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 52%, #312e81 100%);
+      color: #ffffff;
+      border-radius: 20px;
+      padding: 24px 28px;
+      box-shadow: 0 10px 25px -10px rgba(15, 23, 42, 0.35);
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .badge.highlight {
+      background: rgba(99, 102, 241, 0.28);
+      color: #c7d2fe;
+      border-color: rgba(165, 180, 252, 0.35);
+    }
+
+    .badge.warn {
+      background: rgba(245, 158, 11, 0.22);
+      color: #fde68a;
+      border-color: rgba(252, 211, 77, 0.35);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-sub {
+      margin: 6px 0 0;
+      font-size: 13.5px;
+      color: #cbd5e1;
+      max-width: 760px;
+    }
+
+    .hero-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      min-width: 240px;
+    }
+
+    .clean-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 10px;
+      transition: background 0.15s ease;
+    }
+    .clean-toggle:hover { background: rgba(255, 255, 255, 0.18); }
+    .clean-toggle.active {
+      background: #10b981;
+      border-color: #34d399;
+      color: #06281e;
+    }
+
+    .overall-progress-box {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .overall-progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+
+    .overall-progress-top strong {
+      font-size: 18px;
+      color: #ffffff;
+    }
+
+    .progress-track {
+      height: 8px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #34d399, #818cf8);
+      transition: width 0.3s ease;
+    }
+
+    /* Navigation Tabs */
+    .nav-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      gap: 4px;
+    }
+
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      font-weight: 700;
+      padding: 9px 18px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover { color: var(--text); background: var(--surface-soft); }
+    .tab-btn.active {
+      background: var(--indigo);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(79, 70, 229, 0.3);
+    }
+
+    .meta-note {
+      font-size: 12px;
+      color: var(--text-light);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 10px;
+    }
+
+    /* Views */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* KPI Row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-light);
+    }
+
+    .kpi-val {
+      margin-top: 6px;
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .kpi-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Director 2x2 Grid */
+    .director-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .tag-indigo { background: var(--indigo-soft); color: var(--indigo); border: 1px solid var(--indigo-border); }
+    .tag-emerald { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .tag-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+    .tag-rose { background: var(--rose-soft); color: var(--rose); border: 1px solid var(--rose-border); }
+    .tag-slate { background: var(--slate-soft); color: var(--text-muted); border: 1px solid var(--border); }
+
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 16.5px;
+      font-weight: 800;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .bullet-list {
+      margin: 10px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bullet-list li {
+      font-size: 13px;
+      color: var(--text-muted);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+    }
+
+    .bullet-list li strong { color: var(--text); }
+
+    .escalation-box {
+      border-color: var(--rose-border);
+      background: linear-gradient(180deg, #ffffff 0%, #fff8f9 100%);
+    }
+
+    .escalation-item {
+      background: #ffffff;
+      border: 1px solid var(--rose-border);
+      border-left: 4px solid var(--rose);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .escalation-item strong { color: #9f1239; }
+
+    /* Milestone Strip */
+    .milestone-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .ms-mini {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ms-mini-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ms-mini h3 {
+      margin: 4px 0 0;
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+
+    .ms-mini-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .mini-track {
+      height: 6px;
+      background: var(--slate-soft);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .mini-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    /* Gantt Timeline View */
+    .gantt-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+      overflow-x: auto;
+    }
+
+    .gantt-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .gantt-table {
+      min-width: 820px;
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .gantt-table th, .gantt-table td {
+      border-bottom: 1px solid var(--border);
+      padding: 8px 10px;
+      font-size: 12.5px;
+      text-align: left;
+      vertical-align: middle;
+    }
+
+    .gantt-table th {
+      background: var(--surface-soft);
+      color: var(--text-light);
+      font-weight: 700;
+    }
+
+    .gantt-timeline-cell {
+      width: 56%;
+      position: relative;
+      padding: 8px 0 !important;
+    }
+
+    .gantt-track {
+      position: relative;
+      height: 24px;
+      background: repeating-linear-gradient(
+        90deg,
+        #f8fafc 0%,
+        #f8fafc 14.28%,
+        #f1f5f9 14.28%,
+        #f1f5f9 28.56%
+      );
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .gantt-today {
+      position: absolute;
+      top: -6px;
+      bottom: -6px;
+      width: 2px;
+      background: #ef4444;
+      z-index: 2;
+    }
+
+    .gantt-today-label {
+      position: absolute;
+      top: -20px;
+      transform: translateX(-50%);
+      font-size: 10px;
+      font-weight: 700;
+      color: #dc2626;
+      white-space: nowrap;
+      background: #fff1f2;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid #fecdd3;
+    }
+
+    .gantt-bar {
+      position: absolute;
+      top: 4px;
+      height: 14px;
+      border-radius: 6px;
+      min-width: 12px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    }
+
+    .ms-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .ms-detail-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .ms-detail-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 8px 0 12px;
+      font-size: 12px;
+      color: var(--text-light);
+    }
+
+    .ms-kv {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+    .ms-kv strong { color: var(--text); }
+
+    /* Kanban View */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    select, .btn-outline {
+      font-family: inherit;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 6px 10px;
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .btn-outline {
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-outline:hover { background: var(--surface-soft); }
+
+    .kanban-board {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+
+    .kanban-col {
+      background: #eef2f7;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      min-height: 360px;
+    }
+
+    .kanban-col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 2px 4px;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
+
+    .col-count {
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: var(--text-muted);
+    }
+
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .task-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .task-card.blocked {
+      border-color: var(--rose-border);
+      border-left: 4px solid var(--rose);
+    }
+
+    .task-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .task-id {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-light);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .task-title {
+      margin: 0 0 6px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .task-desc {
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .task-blocker {
+      background: var(--rose-soft);
+      border: 1px solid var(--rose-border);
+      color: #9f1239;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      margin-bottom: 8px;
+    }
+
+    .task-foot {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--slate-soft);
+      font-size: 11.5px;
+      color: var(--text-light);
+    }
+
+    .status-select {
+      font-size: 11px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+
+    /* Clean screenshot mode */
+    body.clean-mode .no-clean {
+      display: none !important;
+    }
+
+    @media (max-width: 1024px) {
+      .kpi-grid, .milestone-strip, .kanban-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .director-grid, .ms-detail-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .kpi-grid, .milestone-strip, .kanban-board { grid-template-columns: 1fr; }
+      .hero { padding: 18px; }
+      .hero-right { align-items: flex-start; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Executive Hero -->
+    <header class="hero">
+      <div class="hero-top">
+        <div>
+          <div class="badges">
+            <span class="badge highlight">创作者赛道 · 单人课题</span>
+            <span class="badge">面向对象：信息安全技术应用专业</span>
+            <span class="badge warn">答辩时间：待通知（暂按 3 周倒排）</span>
+            <span class="badge">更新日期：2026-12-06</span>
+          </div>
+          <h1>AI 模拟面试官 · 结业答辩项目管理看板</h1>
+          <p class="hero-sub">
+            定位：「面试前把你练出来并量化进步」——已落地 v0.1 原型骨架，当前进入双边真实调研与种子内测阶段，冲刺调研数据回灌与通过率提升测算。
+          </p>
+        </div>
+
+        <div class="hero-right">
+          <button type="button" id="cleanModeBtn" class="clean-toggle" title="隐藏筛选与交互按钮，方便截取干净的项目总监视图">
+            <span>截图纯净模式：关</span>
+          </button>
+          <div class="overall-progress-box">
+            <div class="overall-progress-top">
+              <span>整体任务推进度（单人 PM/研发）</span>
+              <strong id="overallPctText">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="overallProgressFill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="nav-bar">
+      <div class="tabs" role="tablist" aria-label="看板视图切换">
+        <button type="button" class="tab-btn active" data-tab="overview">1. 项目总览</button>
+        <button type="button" class="tab-btn" data-tab="milestones">2. 里程碑排期</button>
+        <button type="button" class="tab-btn" data-tab="kanban">3. 任务状态看板</button>
+      </div>
+      <div class="meta-note">
+        负责人：<strong>本人（PM / 全栈开发 / 调研）</strong> · 外部免登录只读视图
+      </div>
+    </nav>
+
+    <!-- VIEW 1: PROJECT OVERVIEW -->
+    <section id="view-overview" class="view active">
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <div class="director-grid">
+        <article class="card">
+          <span class="card-tag tag-indigo">01 · 项目要完成什么</span>
+          <h2>核心目标与结业交付边界</h2>
+          <p>
+            面向高校找实习与应届求职同学（首发聚焦<strong>信息安全技术应用专业</strong>），打造可在面试前反复训练、给出<strong>逐句原话证据评分</strong>并<strong>量化多轮进步幅度</strong>的 AI 模拟面试官。
+          </p>
+          <ul class="bullet-list">
+            <li><strong>产品闭环：</strong>选岗考点预热 → 5 题结构化模拟面试 → 带原文证据加/减分报告 → 同岗位多轮对比提分 → 内测数据 CSV 导出。</li>
+            <li><strong>结业硬指标：</strong>完成双边一手调研（在校生+学长学姐+面试官）、至少 2 轮真实学生试测迭代（v0.1→v0.3）与面试通过率提升测算。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card-tag tag-emerald">02 · 当前进行到哪一步</span>
+          <h2>已完成 M1 原型骨架，进入 M2 调研验证</h2>
+          <p>
+            已完成单场景核心系统搭建并全链路跑通，现阶段重点从“写代码”切换为“真实用户调研与种子试测”。
+          </p>
+          <ul class="bullet-list">
+            <li><strong>M1 已交付（100%）：</strong>安全运维/SOC 默认主岗 + 渗透/等保 2 个细分岗、5 题状态机、原文防幻觉校验（Evidence Grounding Guard）、离线规则评分及双轮 E2E 验证（实测 7 分→78 分）。</li>
+            <li><strong>M2 进行中（25%）：</strong>正在推进访谈提纲定稿与在校同学/学长学姐约访，准备开展首批 5–10 位同学两轮试测。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="card-tag tag-amber">03 · 接下来要做什么</span>
+          <h2>未来 7 天最核心推进事项（P0）</h2>
+          <ul class="bullet-list">
+            <li><strong>12/07–12/10 一手调研：</strong>完成 5–8 位信安在校生求职卡点访谈 + 2–3 位已拿 Offer 学长学姐真实面经收集，用以替换/升级预设题库。</li>
+            <li><strong>12/08–12/11 公网试测环境：</strong>完成 v0.1 轻量公网部署并接入大模型 API，消除“只能本机打开”的试测障碍。</li>
+            <li><strong>12/11–12/13 种子内测：</strong>组织首批 5–10 位信安同学每人完成 2 轮测试，回收首批真实提分数据与产品吐槽。</li>
+          </ul>
+        </article>
+
+        <article class="card escalation-box">
+          <span class="card-tag tag-rose">04 · 哪些事项需要协调或支持</span>
+          <h2>当前最大卡点与协调诉求</h2>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
+            <div class="escalation-item">
+              <strong>卡点 1（最急）：缺少企业安全面试官校准渠道</strong><br />
+              创作者赛道无固定案主，当前 4 维评分权重与 70 分通过线为预设标准。<br />
+              <u>需要支持：</u>希望老师或项目总监协助引荐 1–2 位安全方向企业面试官/校企合作导师，进行 15 分钟评分标准校准访谈。
+            </div>
+            <div class="escalation-item">
+              <strong>卡点 2：公网试测部署与大模型 API 额度</strong><br />
+              v0.1 目前仅本地运行（内置离线规则引擎），面向校外/异地同学同时试测需要公网地址及真实 LLM 接口。<br />
+              <u>需要支持：</u>协调推荐轻量试测托管渠道/小额大模型 API 测试额度，并在专业群协助招募 5–10 名种子内测同学。
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <h2 style="margin: 6px 0 12px; font-size: 16px; font-weight: 800;">四大里程碑进度总览（答辩日期待通知，暂按 3 周节奏倒排）</h2>
+      <div class="milestone-strip" id="milestoneStrip"></div>
+    </section>
+
+    <!-- VIEW 2: MILESTONE TIMELINE -->
+    <section id="view-milestones" class="view">
+      <div class="gantt-card">
+        <div class="gantt-header-row">
+          <div>
+            <h2 style="margin:0;font-size:16.5px;font-weight:800;">项目里程碑与任务甘特排期（2026-12-05 ~ 12-27）</h2>
+            <p style="margin:4px 0 0;font-size:12px;color:var(--text-light);">
+              注：结业答辩具体日期尚未正式通知，M4 暂按 12 月下旬（12/21–12/27）倒排预演，待老师发布正式时间后同步微调。
+            </p>
+          </div>
+          <div class="legend">
+            <span><i class="legend-dot" style="background:#10b981;"></i>已完成</span>
+            <span><i class="legend-dot" style="background:#4f46e5;"></i>进行中</span>
+            <span><i class="legend-dot" style="background:#e11d48;"></i>阻塞·需协调</span>
+            <span><i class="legend-dot" style="background:#94a3b8;"></i>待开始</span>
+          </div>
+        </div>
+
+        <table class="gantt-table" aria-label="里程碑与任务甘特图">
+          <thead>
+            <tr>
+              <th style="width:9%;">编号</th>
+              <th style="width:23%;">里程碑 / 任务名称</th>
+              <th style="width:12%;">时间节点</th>
+              <th style="width:56%;">排期甘特轴（12/05 → 12/27，红线为当前 12/06）</th>
+            </tr>
+          </thead>
+          <tbody id="ganttBody"></tbody>
+        </table>
+      </div>
+
+      <h2 style="margin: 6px 0 12px; font-size: 16px; font-weight: 800;">里程碑详细定义与验收标准（共 4 项）</h2>
+      <div class="ms-detail-grid" id="milestoneDetailGrid"></div>
+    </section>
+
+    <!-- VIEW 3: KANBAN BOARD -->
+    <section id="view-kanban" class="view">
+      <div class="filter-bar no-clean">
+        <div class="filter-group">
+          <label>
+            里程碑：
+            <select id="filterMilestone">
+              <option value="all">全部里程碑</option>
+              <option value="M1">M1 · v0.1 原型骨架</option>
+              <option value="M2">M2 · 调研与种子内测</option>
+              <option value="M3">M3 · 面经回灌迭代</option>
+              <option value="M4">M4 · 测算与答辩</option>
+            </select>
+          </label>
+          <label>
+            优先级：
+            <select id="filterPriority">
+              <option value="all">全部优先级</option>
+              <option value="P0">仅看 P0 核心</option>
+              <option value="P1">仅看 P1 迭代</option>
+            </select>
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="filterSupportOnly" />
+            仅高亮需协调/依赖项
+          </label>
+        </div>
+
+        <button type="button" class="btn-outline" id="exportCsvBtn">
+          导出最新任务 CSV
+        </button>
+      </div>
+
+      <div class="kanban-board" id="kanbanBoard"></div>
+    </section>
+  </div>
+
+  <script>
+    const TIMELINE_START = new Date('2026-12-05T00:00:00').getTime();
+    const TIMELINE_END = new Date('2026-12-27T23:59:59').getTime();
+    const TODAY = new Date('2026-12-06T18:00:00').getTime();
+
+    const MILESTONES = [
+      {
+        id: 'M1',
+        name: 'v0.1 原型骨架落地',
+        stage: '阶段一：定义与原型',
+        owner: '本人（单人PM/研发）',
+        start: '2026-12-05',
+        end: '2026-12-06',
+        status: '已完成',
+        progress: 100,
+        deliverable: '信息安全 3 细分岗配置、5 题状态机、带原文防幻觉证据评分报告、进步对比及 CSV/JSON 导出',
+        acceptance: 'Vitest 3 套单测与双轮端到端 HTTP 验证全通过，生产构建零报错',
+        support: '无（已独立完成）',
+      },
+      {
+        id: 'M2',
+        name: '双边一手调研与首批种子内测',
+        stage: '阶段二：调研与验证',
+        owner: '本人（单人PM/调研）',
+        start: '2026-12-07',
+        end: '2026-12-13',
+        status: '进行中',
+        progress: 25,
+        deliverable: '三类对象访谈纪要（在校生 5-8 人、学长学姐 2-3 人、面试官/老师 1-2 人）及首批 5-10 人两轮试测数据',
+        acceptance: '回收 >= 8 份有效访谈记录、完成 >= 5 位同学每人 2 轮试测并收集反馈评分',
+        support: '需老师/项目总监引荐 1-2 位企业安全面试官校准权重；支持班级群招募种子内测与公网试测部署',
+      },
+      {
+        id: 'M3',
+        name: '真实面经回灌与 v0.2/v0.3 迭代',
+        stage: '阶段三：数据驱动迭代',
+        owner: '本人（单人PM/研发）',
+        start: '2026-12-14',
+        end: '2026-12-20',
+        status: '待开始',
+        progress: 0,
+        deliverable: '真实面经升级后的 v0.2/v0.3 题库与红线规则、接入真实大模型 API、二轮对比复测数据集',
+        acceptance: '修复首批内测 Top 3 痛点，真实大模型联调通过且二轮复测样本平均分与达标率呈正向提升',
+        support: '需协调小额大模型 API 试测额度及校内外稳定公网访问支持',
+      },
+      {
+        id: 'M4',
+        name: '通过率提升测算与结业答辩交付',
+        stage: '阶段四：复盘与答辩（时间待定）',
+        owner: '本人（单人PM/答辩人）',
+        start: '2026-12-21',
+        end: '2026-12-27',
+        status: '待开始',
+        progress: 0,
+        deliverable: '《用户调研与面试通过率提升测算报告》、结业答辩 PPT、真实用户证据墙与现场 Demo 脚本',
+        acceptance: '完整呈现首轮均分 vs 二轮均分、>=70 分达标率变化与同学原话反馈，完成答辩预演',
+        support: '待确认最终结业答辩正式日期与现场演示网络环境',
+      },
+    ];
+
+    const INITIAL_TASKS = [
+      {
+        id: 'T01',
+        title: '逐字稿需求拆解与 v0.1 单场景边界界定',
+        milestone: 'M1',
+        stage: '阶段一：定义与原型',
+        status: '已完成',
+        priority: 'P0',
+        owner: '本人（PM/研发）',
+        start: '2026-12-05',
+        end: '2026-12-06',
+        progressNote: '锁定“面试前练出来并量化进步”定位，聚焦信息安全技术应用专业 5 题单轮闭环。',
+        support: '',
+      },
+      {
+        id: 'T02',
+        title: '搭建信息安全 3 岗位配置与 5 题面试状态机骨架',
+        milestone: 'M1',
+        stage: '阶段一：定义与原型',
+        status: '已完成',
+        priority: 'P0',
+        owner: '本人（PM/研发）',
+        start: '2026-12-06',
+        end: '2026-12-06',
+        progressNote: '已交付安全运维/SOC 默认主岗、渗透测试、等保实施 3 套 5 题蓝图与前后端交互台。',
+        support: '',
+      },
+      {
+        id: 'T03',
+        title: '开发带原文证据防幻觉评分引擎、进步对比与 CSV 导出',
+        milestone: 'M1',
+        stage: '阶段一：定义与原型',
+        status: '已完成',
+        priority: 'P0',
+        owner: '本人（PM/研发）',
+        start: '2026-12-06',
+        end: '2026-12-06',
+        progressNote: '实现 Evidence Grounding Guard 原文校验、同岗 Delta 计算及内测反馈 CSV/JSON 导出。',
+        support: '',
+      },
+      {
+        id: 'T04',
+        title: '完成 Vitest 自动化测试与双轮端到端 HTTP 验证',
+        milestone: 'M1',
+        stage: '阶段一：定义与原型',
+        status: '已完成',
+        priority: 'P0',
+        owner: '本人（PM/研发）',
+        start: '2026-12-06',
+        end: '2026-12-06',
+        progressNote: '已通过 typecheck、3 套单测及第 1 轮 7 分→第 2 轮 78 分端到端全链路冒烟验证。',
+        support: '',
+      },
+      {
+        id: 'T05',
+        title: '编写三类角色（在校生/学长学姐/面试官）5 分钟访谈提纲',
+        milestone: 'M2',
+        stage: '阶段二：调研与验证',
+        status: '进行中',
+        priority: 'P0',
+        owner: '本人（PM/调研）',
+        start: '2026-12-07',
+        end: '2026-12-08',
+        progressNote: '正在将逐字稿调研要求转化为结构化访谈问卷与纪要模板，本周二前定稿。',
+        support: '',
+      },
+      {
+        id: 'T06',
+        title: '完成 5-8 位信安专业在校同学求职卡点一手访谈',
+        milestone: 'M2',
+        stage: '阶段二：调研与验证',
+        status: '进行中',
+        priority: 'P0',
+        owner: '本人（PM/调研）',
+        start: '2026-12-07',
+        end: '2026-12-10',
+        progressNote: '重点深挖面试前准备盲区、现场表达减分项及最想模拟的真实岗位场景。',
+        support: '需在班级/专业群招募愿意配合后续两轮内测的种子同学。',
+      },
+      {
+        id: 'T07',
+        title: '访谈 2-3 位已拿 Offer 学长学姐收集真实面经与减分坑',
+        milestone: 'M2',
+        stage: '阶段二：调研与验证',
+        status: '进行中',
+        priority: 'P0',
+        owner: '本人（PM/调研）',
+        start: '2026-12-08',
+        end: '2026-12-11',
+        progressNote: '重点沉淀安全运维/渗透岗位真实高频原题、追问套路及个人踩坑复盘。',
+        support: '',
+      },
+      {
+        id: 'T08',
+        title: '联系 1-2 位企业安全面试官/校企老师校准评分权重与通过线',
+        milestone: 'M2',
+        stage: '阶段二：调研与验证',
+        status: '阻塞·需协调',
+        priority: 'P0',
+        owner: '本人（PM/调研）',
+        start: '2026-12-08',
+        end: '2026-12-12',
+        progressNote: '当前 4 维权重与 70 分通过线为通用预设，亟需一线面试官校准核心红线。',
+        support: '阻塞：创作者赛道无固定案主，缺少企业安全面试官直接渠道，需老师/项目总监协助引荐 1-2 位导师。',
+      },
+      {
+        id: 'T09',
+        title: '将 v0.1 部署至公网可访问地址并配置大模型试测 API 额度',
+        milestone: 'M2',
+        stage: '阶段二：调研与验证',
+        status: '阻塞·需协调',
+        priority: 'P0',
+        owner: '本人（PM/研发）',
+        start: '2026-12-08',
+        end: '2026-12-11',
+        progressNote: 'v0.1 目前仅本地运行（离线规则引擎），需打通外部访问链接供异地同学试测。',
+        support: '需协调轻量公网部署建议及小额 LLM API 试测额度支持。',
+      },
+      {
+        id: 'T10',
+        title: '组织首批 5-10 位信安同学完成 v0.1 两轮试测并回收反馈',
+        milestone: 'M2',
+        stage: '阶段二：调研与验证',
+        status: '待开始',
+        priority: 'P0',
+        owner: '本人（PM/运营）',
+        start: '2026-12-11',
+        end: '2026-12-13',
+        progressNote: '待 T09 公网地址就绪后发布试测引导卡，要求同昵称完成基线+二刷并填反馈卡。',
+        support: '前置依赖 T09 公网试测环境就绪。',
+      },
+      {
+        id: 'T11',
+        title: '回灌真实面经与红线规则，发布 v0.2 题库与大模型联调版',
+        milestone: 'M3',
+        stage: '阶段三：数据驱动迭代',
+        status: '待开始',
+        priority: 'P1',
+        owner: '本人（PM/研发）',
+        start: '2026-12-14',
+        end: '2026-12-17',
+        progressNote: '依据 T06-T08 调研结果重写高频追问与减分红线，切换真实大模型并保留原文校验。',
+        support: '依赖 T08 面试官校准与 T10 首批反馈。',
+      },
+      {
+        id: 'T12',
+        title: '修复首批内测 Top 3 体验痛点，迭代 v0.3 并组织二轮复测',
+        milestone: 'M3',
+        stage: '阶段三：数据驱动迭代',
+        status: '待开始',
+        priority: 'P1',
+        owner: '本人（PM/研发）',
+        start: '2026-12-17',
+        end: '2026-12-20',
+        progressNote: '聚焦交互流畅度、参考话术可读性及报告证据精准度迭代，完成第二轮对比验证。',
+        support: '',
+      },
+      {
+        id: 'T13',
+        title: '导出真实内测统计数据并建立面试通过率提升测算模型',
+        milestone: 'M4',
+        stage: '阶段四：复盘与答辩',
+        status: '待开始',
+        priority: 'P0',
+        owner: '本人（PM/分析）',
+        start: '2026-12-21',
+        end: '2026-12-24',
+        progressNote: '汇总首轮 vs 二轮均分、>=70 分达标率跃迁及同学原话评价形成量化证据包。',
+        support: '',
+      },
+      {
+        id: 'T14',
+        title: '完成结业答辩 PPT、真实用户证据墙与现场 Demo 彩排',
+        milestone: 'M4',
+        stage: '阶段四：复盘与答辩',
+        status: '待开始',
+        priority: 'P0',
+        owner: '本人（PM/答辩人）',
+        start: '2026-12-24',
+        end: '2026-12-27',
+        progressNote: '整合调研结论、v0.1→v0.3 演进截图、量化提分数据与现场实操演示脚本。',
+        support: '答辩时间待正式通知后同步锁定。',
+      },
+    ];
+
+    let tasks = INITIAL_TASKS.map((t) => ({ ...t }));
+
+    const STATUS_ORDER = ['待开始', '进行中', '阻塞·需协调', '已完成'];
+    const STATUS_COLOR = {
+      '已完成': '#10b981',
+      '进行中': '#4f46e5',
+      '阻塞·需协调': '#e11d48',
+      '待开始': '#94a3b8',
+    };
+    const STATUS_TAG_CLASS = {
+      '已完成': 'tag-emerald',
+      '进行中': 'tag-indigo',
+      '阻塞·需协调': 'tag-rose',
+      '待开始': 'tag-slate',
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function computePct(startStr, endStr) {
+      const total = TIMELINE_END - TIMELINE_START;
+      const s = new Date(startStr + 'T00:00:00').getTime();
+      const e = new Date(endStr + 'T23:59:59').getTime();
+      const left = Math.max(0, Math.min(100, ((s - TIMELINE_START) / total) * 100));
+      const right = Math.max(left + 3, Math.min(100, ((e - TIMELINE_START) / total) * 100));
+      return { left: left.toFixed(2), width: (right - left).toFixed(2) };
+    }
+
+    function renderAll() {
+      renderHeaderAndKpis();
+      renderOverviewMilestones();
+      renderGanttAndMilestoneDetails();
+      renderKanban();
+    }
+
+    function renderHeaderAndKpis() {
+      const done = tasks.filter((t) => t.status === '已完成').length;
+      const doing = tasks.filter((t) => t.status === '进行中').length;
+      const blocked = tasks.filter((t) => t.status === '阻塞·需协调').length;
+      const todo = tasks.filter((t) => t.status === '待开始').length;
+
+      // Weighted overall progress: Done=1, Doing=0.35, Blocked=0.15
+      const score = tasks.reduce((acc, t) => {
+        if (t.status === '已完成') return acc + 1;
+        if (t.status === '进行中') return acc + 0.35;
+        if (t.status === '阻塞·需协调') return acc + 0.15;
+        return acc;
+      }, 0);
+      const pct = Math.round((score / tasks.length) * 100);
+
+      document.getElementById('overallPctText').textContent = `${pct}% (${done}/${tasks.length} 完成)`;
+      document.getElementById('overallProgressFill').style.width = `${pct}%`;
+
+      const kpis = [
+        { label: '已完成任务（M1 达标）', val: done, color: '#059669', sub: 'v0.1 原型与测试全链路已就绪' },
+        { label: '当前进行中（M2 调研）', val: doing, color: '#4f46e5', sub: '提纲定稿 + 在校生/学长学姐约访' },
+        { label: '阻塞 / 需协调支持', val: blocked, color: '#e11d48', sub: '面试官校准渠道 + 公网试测环境' },
+        { label: '后续待推进任务', val: todo, color: '#475569', sub: '种子内测 → v0.2/v0.3 → 答辩' },
+      ];
+
+      document.getElementById('kpiGrid').innerHTML = kpis
+        .map(
+          (k) => `
+          <div class="kpi-card">
+            <div class="kpi-label">${k.label}</div>
+            <div class="kpi-val" style="color:${k.color};">${k.val}</div>
+            <div class="kpi-sub">${k.sub}</div>
+          </div>`
+        )
+        .join('');
+    }
+
+    function renderOverviewMilestones() {
+      document.getElementById('milestoneStrip').innerHTML = MILESTONES.map((m) => {
+        const tagCls = STATUS_TAG_CLASS[m.status] || 'tag-slate';
+        const barColor = STATUS_COLOR[m.status] || '#94a3b8';
+        return `
+          <div class="ms-mini">
+            <div>
+              <div class="ms-mini-head">
+                <span class="card-tag ${tagCls}" style="margin:0;">${m.id} · ${m.status}</span>
+                <span style="font-size:12px;font-weight:700;color:var(--text-light);">${m.progress}%</span>
+              </div>
+              <h3>${escapeHtml(m.name)}</h3>
+              <p class="ms-mini-desc" style="margin-top:4px;">${m.start.slice(5)} ~ ${m.end.slice(5)}</p>
+            </div>
+            <div>
+              <p class="ms-mini-desc" style="margin-bottom:8px;">${escapeHtml(m.deliverable)}</p>
+              <div class="mini-track">
+                <div class="mini-fill" style="width:${m.progress}%;background:${barColor};"></div>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderGanttAndMilestoneDetails() {
+      const todayLeft = (
+        ((TODAY - TIMELINE_START) / (TIMELINE_END - TIMELINE_START)) *
+        100
+      ).toFixed(2);
+
+      let rowsHtml = '';
+      MILESTONES.forEach((m, mIdx) => {
+        const msPos = computePct(m.start, m.end);
+        const msColor = STATUS_COLOR[m.status] || '#64748b';
+        rowsHtml += `
+          <tr style="background:#f8fafc;">
+            <td><span class="card-tag ${STATUS_TAG_CLASS[m.status]}" style="margin:0;">${m.id}</span></td>
+            <td><strong>${escapeHtml(m.name)}</strong></td>
+            <td style="font-size:11.5px;color:var(--text-muted);">${m.start.slice(5)} ~ ${m.end.slice(5)}</td>
+            <td class="gantt-timeline-cell">
+              <div class="gantt-track" style="background:#eef2f7;">
+                ${mIdx === 0 ? `<div class="gantt-today" style="left:${todayLeft}%;"><span class="gantt-today-label">今天 12/06</span></div>` : `<div class="gantt-today" style="left:${todayLeft}%;"></div>`}
+                <div class="gantt-bar" style="left:${msPos.left}%;width:${msPos.width}%;background:${msColor};opacity:0.9;"></div>
+              </div>
+            </td>
+          </tr>`;
+
+        const msTasks = tasks.filter((t) => t.milestone === m.id);
+        msTasks.forEach((t) => {
+          const pos = computePct(t.start, t.end);
+          const color = STATUS_COLOR[t.status] || '#94a3b8';
+          rowsHtml += `
+            <tr>
+              <td style="padding-left:18px;font-family:monospace;color:var(--text-light);">${t.id}</td>
+              <td>${escapeHtml(t.title)}</td>
+              <td style="font-size:11.5px;color:var(--text-light);">${t.start.slice(5)} ~ ${t.end.slice(5)}</td>
+              <td class="gantt-timeline-cell">
+                <div class="gantt-track">
+                  <div class="gantt-today" style="left:${todayLeft}%;opacity:0.45;"></div>
+                  <div class="gantt-bar" title="${escapeHtml(t.title)} (${t.status})" style="left:${pos.left}%;width:${pos.width}%;background:${color};"></div>
+                </div>
+              </td>
+            </tr>`;
+        });
+      });
+
+      document.getElementById('ganttBody').innerHTML = rowsHtml;
+
+      document.getElementById('milestoneDetailGrid').innerHTML = MILESTONES.map((m) => `
+        <article class="ms-detail-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span class="card-tag ${STATUS_TAG_CLASS[m.status]}" style="margin:0;">${m.id} · ${m.stage}</span>
+            <span class="card-tag ${STATUS_TAG_CLASS[m.status]}" style="margin:0;">${m.status} (${m.progress}%)</span>
+          </div>
+          <h3 style="margin:10px 0 4px;font-size:16px;font-weight:800;">${escapeHtml(m.name)}</h3>
+          <div class="ms-detail-meta">
+            <span>负责人：<strong>${escapeHtml(m.owner)}</strong></span>
+            <span>计划时间：<strong>${m.start} 至 ${m.end}</strong></span>
+          </div>
+          <div class="ms-kv"><strong>核心交付物：</strong>${escapeHtml(m.deliverable)}</div>
+          <div class="ms-kv"><strong>验收标准：</strong>${escapeHtml(m.acceptance)}</div>
+          <div class="ms-kv"><strong>需协调支持：</strong>${escapeHtml(m.support)}</div>
+        </article>`).join('');
+    }
+
+    function renderKanban() {
+      const mFilter = document.getElementById('filterMilestone').value;
+      const pFilter = document.getElementById('filterPriority').value;
+      const supportOnly = document.getElementById('filterSupportOnly').checked;
+
+      const filtered = tasks.filter((t) => {
+        if (mFilter !== 'all' && t.milestone !== mFilter) return false;
+        if (pFilter !== 'all' && t.priority !== pFilter) return false;
+        if (supportOnly && !t.support) return false;
+        return true;
+      });
+
+      document.getElementById('kanbanBoard').innerHTML = STATUS_ORDER.map((status) => {
+        const colTasks = filtered.filter((t) => t.status === status);
+        const tagCls = STATUS_TAG_CLASS[status];
+        return `
+          <div class="kanban-col">
+            <div class="kanban-col-head">
+              <span class="card-tag ${tagCls}" style="margin:0;font-size:12px;">${status}</span>
+              <span class="col-count">${colTasks.length}</span>
+            </div>
+            <div class="task-list">
+              ${
+                colTasks.length === 0
+                  ? '<div style="font-size:12px;color:var(--text-light);text-align:center;padding:20px 8px;">当前筛选下暂无任务</div>'
+                  : colTasks
+                      .map(
+                        (t) => `
+                  <article class="task-card ${t.status === '阻塞·需协调' ? 'blocked' : ''}">
+                    <div class="task-card-top">
+                      <span class="task-id">${t.id} · ${t.milestone}</span>
+                      <span class="card-tag ${t.priority === 'P0' ? 'tag-indigo' : 'tag-slate'}" style="margin:0;">${t.priority}</span>
+                    </div>
+                    <h4 class="task-title">${escapeHtml(t.title)}</h4>
+                    <p class="task-desc">${escapeHtml(t.progressNote)}</p>
+                    ${t.support ? `<div class="task-blocker"><strong>协调/依赖：</strong>${escapeHtml(t.support)}</div>` : ''}
+                    <div class="task-foot">
+                      <span>${escapeHtml(t.owner)} · ${t.start.slice(5)}~${t.end.slice(5)}</span>
+                      <select class="status-select no-clean" data-task-id="${t.id}" aria-label="修改 ${t.id} 状态">
+                        ${STATUS_ORDER.map(
+                          (opt) => `<option value="${opt}" ${opt === t.status ? 'selected' : ''}>${opt}</option>`
+                        ).join('')}
+                      </select>
+                    </div>
+                  </article>`
+                      )
+                      .join('')
+              }
+            </div>
+          </div>`;
+      }).join('');
+
+      document.querySelectorAll('.status-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          const id = e.target.getAttribute('data-task-id');
+          const nextStatus = e.target.value;
+          const target = tasks.find((t) => t.id === id);
+          if (target) {
+            target.status = nextStatus;
+            renderAll();
+          }
+        });
+      });
+    }
+
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+        document.getElementById(`view-${target}`).classList.add('active');
+      });
+    });
+
+    // Clean screenshot mode
+    const cleanBtn = document.getElementById('cleanModeBtn');
+    cleanBtn.addEventListener('click', () => {
+      const active = document.body.classList.toggle('clean-mode');
+      cleanBtn.classList.toggle('active', active);
+      cleanBtn.querySelector('span').textContent = active ? '截图纯净模式：开' : '截图纯净模式：关';
+    });
+
+    // Filters
+    ['filterMilestone', 'filterPriority', 'filterSupportOnly'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', renderKanban);
+    });
+
+    // Export CSV
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const headers = ['任务ID', '任务名称', '所属里程碑', '所属阶段', '任务状态', '优先级', '负责人', '开始日期', '截止日期', '进展与交付物', '协调或阻塞'];
+      const esc = (v) => {
+        const s = String(v ?? '');
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const lines = [
+        headers.join(','),
+        ...tasks.map((t) =>
+          [t.id, t.title, t.milestone, t.stage, t.status, t.priority, t.owner, t.start, t.end, t.progressNote, t.support]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ai-mock-interviewer-tasks.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
