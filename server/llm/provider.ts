@@ -6,6 +6,7 @@ import {
   QuestionBlueprint,
   RoleProfile,
 } from '../../shared/types.ts';
+import { deriveReadinessLevel } from '../engine/ruleScorer.ts';
 import { buildScoringPrompt, buildTransitionPrompt } from './prompts.ts';
 
 export interface ProbeResult {
@@ -205,8 +206,28 @@ export class OpenAICompatibleProvider implements LLMProvider {
         .trim();
       const parsedJson = JSON.parse(cleaned);
       const validated = RawLLMReportSchema.parse(parsedJson);
+      const dimByKey = new Map(validated.dimensions.map((d) => [d.key, d]));
+      const normalizedDimensions = role.dimensions.map((def) => {
+        const returned = dimByKey.get(def.key);
+        const rawScore = returned?.score ?? 0;
+        const score = Math.max(0, Math.min(def.maxScore, Math.round(rawScore)));
+        return {
+          key: def.key,
+          label: def.label,
+          score,
+          maxScore: def.maxScore,
+          comment: returned?.comment || '暂无该维度评语。',
+        };
+      });
+      const overallScore = Math.max(
+        0,
+        Math.min(100, normalizedDimensions.reduce((sum, d) => sum + d.score, 0))
+      );
       return {
         ...validated,
+        dimensions: normalizedDimensions,
+        overallScore,
+        readinessLevel: deriveReadinessLevel(overallScore),
         generatedAt: new Date().toISOString(),
         scoringMode: 'llm',
       };

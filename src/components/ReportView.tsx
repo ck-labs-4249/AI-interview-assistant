@@ -289,7 +289,7 @@ export function ReportView({
       {/* 4 Dimensions Breakdown */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <h2 className="text-base font-bold text-slate-900">
-          四维能力拆解（满分各 25 分）
+          四维能力拆解（按岗位差异化权重 · 总分 100 分）
         </h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {report.dimensions.map((dim) => {

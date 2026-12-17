@@ -398,7 +398,7 @@ export function RoleSelector({
               <div>
                 <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
                   <Layers className="h-4 w-4 text-indigo-600" />
-                  本轮 4 大评分维度（各 25 分，总分 100 分）
+                  本轮 4 大评分维度（按岗位差异化配权，总分 100 分）
                 </h3>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   {activeRole.dimensions.map((dim) => (

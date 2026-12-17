@@ -91,7 +91,7 @@ export function buildScoringPrompt(
       '请严格输出合法的 JSON 对象，不要包含 markdown 代码块或额外解释文字。',
       '关键要求（带证据评分）：',
       '1. highlights（加分项，2-4条）与 deductions（减分项，1-4条）中的每一个 quote 字段，必须是从对应 questionIndex 的"学生原话"中逐字复制的连续原句片段，严禁改写、捏造或总结！',
-      '2. 4 个维度得分之和应等于 overallScore（0-100 整数）。passThreshold 固定为 70。',
+      '2. 4 个维度 maxScore 必须严格采用【岗位评估维度】中给定的分值（不同岗位权重不同，合计 100），每维 score 为 0..maxScore 整数，overallScore 等于 4 维得分之和。passThreshold 固定为 70。',
       '3. readinessLevel 必须严格按分数取值为之一："尚未就绪"(<55)、"接近通过线"(55-69)、"达到实习通过线"(70-84)、"表现优秀"(>=85)。',
       '4. questionReviews 必须完整覆盖 Q1-Q5（共 5 项，每题满分 20）；追问回答的表现在该题的 hitPoints/missedPoints 里一并体现。',
       '5. nextActions 给出 3 条具体可执行的下轮训练建议。',
@@ -117,10 +117,10 @@ export function buildScoringPrompt(
           summary: '100字以内整体评价',
           dimensions: [
             {
-              key: 'tech_accuracy',
-              label: '维度名称',
-              score: 18,
-              maxScore: 25,
+              key: role.dimensions[0].key,
+              label: role.dimensions[0].label,
+              score: Math.round(role.dimensions[0].maxScore * 0.72),
+              maxScore: role.dimensions[0].maxScore,
               comment: '简评',
             },
           ],

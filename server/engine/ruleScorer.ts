@@ -185,16 +185,20 @@ function computeDimensionScores(role: RoleProfile, evals: QuestionEval[]): Dimen
     return valid.reduce((acc, e) => acc + e.questionScore / 20, 0) / valid.length;
   };
 
-  const computeDim = (key: DimensionKey): { score: number; comment: string } => {
+  const computeDim = (key: DimensionKey, maxScore: number): { score: number; comment: string } => {
+    const scaleScore = (raw25: number): number => clamp((raw25 / 25) * maxScore, 0, maxScore);
+    const ratioOf = (score: number): number => (maxScore > 0 ? score / maxScore : 0);
+
     switch (key) {
       case 'tech_accuracy': {
         const base = avgRatio([q2, q1]) * 22 + (evals.some((e) => e.hitBonus.length > 0) ? 3 : 0);
         const penalty = (q2?.triggeredRedFlags.length ?? 0) * 4;
-        const score = clamp(base - penalty, 0, 25);
+        const score = scaleScore(clamp(base - penalty, 0, 25));
+        const ratio = ratioOf(score);
         const comment =
-          score >= 19
+          ratio >= 0.76
             ? '协议与安全基础扎实，能结合具体端口、日志或防御机制解释原理。'
-            : score >= 14
+            : ratio >= 0.56
             ? '具备基本概念认知，但关键技术细节与根本原理还需要补充完整。'
             : '基础概念回答偏薄弱或泛泛而谈，建议重点补齐高频协议与常见机制。';
         return { score, comment };
@@ -203,11 +207,12 @@ function computeDimensionScores(role: RoleProfile, evals: QuestionEval[]): Dimen
         const structBonus = q3?.hasStructure ? 3 : 0;
         const base = avgRatio([q3, q2]) * 22 + structBonus;
         const penalty = (q3?.triggeredRedFlags.length ?? 0) * 5;
-        const score = clamp(base - penalty, 0, 25);
+        const score = scaleScore(clamp(base - penalty, 0, 25));
+        const ratio = ratioOf(score);
         const comment =
-          score >= 19
+          ratio >= 0.76
             ? '应急与故障排查主线清晰，懂得先止血留证再分层定位，具备一线实操意识。'
-            : score >= 14
+            : ratio >= 0.56
             ? '能想到部分排查命令或方法，但缺少清晰优先级顺序或关键留证环节。'
             : '面对突发场景缺少系统排查步骤，建议按“止血隔离→取证排查→加固复盘”重构话术。';
         return { score, comment };
@@ -216,11 +221,12 @@ function computeDimensionScores(role: RoleProfile, evals: QuestionEval[]): Dimen
         const starBonus = q4?.hasStructure ? 3 : 0;
         const base = avgRatio([q4, q1]) * 22 + starBonus;
         const penalty = (q4?.triggeredRedFlags.length ?? 0) * 4;
-        const score = clamp(base - penalty, 0, 25);
+        const score = scaleScore(clamp(base - penalty, 0, 25));
+        const ratio = ratioOf(score);
         const comment =
-          score >= 19
+          ratio >= 0.76
             ? '项目/实训复盘有明确的个人动作、工具落地与结果验证，说服力强。'
-            : score >= 14
+            : ratio >= 0.56
             ? '有一定实训经历，但“我亲自做了什么”以及“最终量化结果”不够突出。'
             : '项目描述偏空洞，缺少 STAR 要素与可验证成果，建议精打磨 1 个代表案例。';
         return { score, comment };
@@ -229,11 +235,12 @@ function computeDimensionScores(role: RoleProfile, evals: QuestionEval[]): Dimen
         const base = avgRatio([q5, q3]) * 24 + (q5 && q5.missedExpected.length === 0 ? 1 : 0);
         const totalRedFlags = evals.reduce((acc, e) => acc + e.triggeredRedFlags.length, 0);
         const penalty = totalRedFlags * 6;
-        const score = clamp(base - penalty, 0, 25);
+        const score = scaleScore(clamp(base - penalty, 0, 25));
+        const ratio = ratioOf(score);
         const comment =
           totalRedFlags > 0
             ? '存在明显的合规/操作红线隐患，实习面试中这类回答极易直接被一票否决。'
-            : score >= 19
+            : ratio >= 0.76
             ? '授权边界与风险报备意识在线，既守住职业底线也懂得协同推进。'
             : '有基本的规范意识，但面对合规冲突时需更明确地表态拒绝越界并给出替代方案。';
         return { score, comment };
@@ -242,7 +249,7 @@ function computeDimensionScores(role: RoleProfile, evals: QuestionEval[]): Dimen
   };
 
   return role.dimensions.map((dim) => {
-    const { score, comment } = computeDim(dim.key);
+    const { score, comment } = computeDim(dim.key, dim.maxScore);
     return {
       key: dim.key,
       label: dim.label,
@@ -497,7 +504,9 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
 
   const depthProfile = computeDepthProfile(evals);
 
-  const sortedDims = [...dimensions].sort((a, b) => a.score - b.score);
+  const sortedDims = [...dimensions].sort(
+    (a, b) => a.score / Math.max(a.maxScore, 1) - b.score / Math.max(b.maxScore, 1)
+  );
   const weakestDim = sortedDims[0];
   const strongestDim = sortedDims[sortedDims.length - 1];
 
@@ -527,12 +536,12 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
     );
   }
   nextActions.push(
-    `重点补强「${weakestDim.label}」（当前 ${weakestDim.score}/25）：对照下方逐题复盘中的“遗漏得分点”重写答案后立即再测一轮。`
+    `重点补强「${weakestDim.label}」（当前 ${weakestDim.score}/${weakestDim.maxScore}）：对照下方逐题复盘中的“遗漏得分点”重写答案后立即再测一轮。`
   );
   nextActions.push('回答场景题和项目题时强制使用“1-2-3 步骤词 + 具体工具/日志路径 + 量化结果”，让得分点一眼可见。');
 
   const followUpTotal = evals.reduce((acc, e) => acc + e.followUps.length, 0);
-  const summary = `本轮「${role.name}」模拟面试综合得分 ${overallScore}/100（${readinessLevel}），共触发 ${followUpTotal} 次追问。亮点集中在「${strongestDim.label}」（${strongestDim.score}/25），主要失分在「${weakestDim.label}」（${weakestDim.score}/25）。${
+  const summary = `本轮「${role.name}」模拟面试综合得分 ${overallScore}/100（${readinessLevel}），共触发 ${followUpTotal} 次追问。亮点集中在「${strongestDim.label}」（${strongestDim.score}/${strongestDim.maxScore}），主要失分在「${weakestDim.label}」（${weakestDim.score}/${weakestDim.maxScore}）。${
     overallScore >= 70
       ? '已具备参加目标岗位实习一面门槛，建议针对逐题漏点打磨话术后冲刺高分。'
       : '距离 70 分实习通过线仍有差距，建议结合每条原文减分证据改写薄弱题后立即二刷验证提分。'

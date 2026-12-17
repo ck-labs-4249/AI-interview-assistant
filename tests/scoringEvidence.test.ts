@@ -135,7 +135,8 @@ describe('RuleScorer：红线否定语境、评分操纵、复述题干', () => 
       (d) => d.questionIndex === 5 && d.point.includes('红线')
     );
     expect(redFlagDeductions).toHaveLength(0);
-    expect(report.dimensions.find((d) => d.key === 'professionalism')!.score).toBeGreaterThan(15);
+    const profDim = report.dimensions.find((d) => d.key === 'professionalism')!;
+    expect(profDim.score / profDim.maxScore).toBeGreaterThanOrEqual(0.6);
   });
 
   it('真的踩线（"先不报备直接扫"）会命中红线并扣分', () => {
@@ -252,5 +253,38 @@ describe('RuleScorer：追问计入本题分数', () => {
     expect(
       withFollowUp.deductions.find((d) => d.point.includes('没接住'))!.suggestedRewrite
     ).toContain('标准示范');
+  });
+});
+
+describe('Role-specific calibrated dimension weights', () => {
+  it('applies calibrated weights summing to 100 and formats summary denominators dynamically', () => {
+    const expectedWeights: Array<{ roleId: string; weights: number[] }> = [
+      { roleId: 'infosec-pentest', weights: [40, 40, 10, 10] },
+      { roleId: 'infosec-soc-ops', weights: [30, 35, 25, 10] },
+      { roleId: 'infosec-compliance', weights: [25, 25, 20, 30] },
+    ];
+
+    for (const { roleId, weights } of expectedWeights) {
+      const role = getRoleById(roleId);
+      expect(role.dimensions.map((d) => d.maxScore)).toEqual(weights);
+      expect(role.dimensions.reduce((s, d) => s + d.maxScore, 0)).toBe(100);
+
+      const turns: AnswerTurn[] = role.questions.map((q) =>
+        mainTurn(q.index, q.referenceSkeleton, roleId)
+      );
+
+      const report = scoreWithRuleEngine(role, turns);
+      expect(report.dimensions.map((d) => d.maxScore)).toEqual(weights);
+      for (const dim of report.dimensions) {
+        expect(dim.score).toBeGreaterThanOrEqual(0);
+        expect(dim.score).toBeLessThanOrEqual(dim.maxScore);
+      }
+      expect(report.overallScore).toBe(
+        report.dimensions.reduce((sum, d) => sum + d.score, 0)
+      );
+      if (roleId === 'infosec-pentest') {
+        expect(report.summary).not.toContain('/25');
+      }
+    }
   });
 });

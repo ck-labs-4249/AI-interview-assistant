@@ -263,7 +263,7 @@ export type EvidenceItem = z.infer<typeof EvidenceItemSchema>;
 export const DimensionScoreSchema = z.object({
   key: DimensionKeySchema,
   label: z.string(),
-  score: z.number().int().min(0).max(25),
+  score: z.number().int().min(0).max(100),
   maxScore: z.number().int().positive(),
   comment: z.string(),
 });
