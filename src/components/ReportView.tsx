@@ -24,6 +24,7 @@ import { DEPTH_LABELS } from '../../shared/types.ts';
 import type {
   GroundingStrength,
   InterviewSession,
+  QuestionKind,
   SubmitFeedbackInput,
 } from '../../shared/types.ts';
 
@@ -57,10 +58,12 @@ function GroundingBadge({
   grounding,
   verified,
   questionIndex,
+  turnKind,
 }: {
   grounding: GroundingStrength;
   verified: boolean;
   questionIndex: number;
+  turnKind?: QuestionKind;
 }) {
   const meta = GROUNDING_META[grounding];
   return (
@@ -68,7 +71,8 @@ function GroundingBadge({
       title={`${meta.hint}${verified ? '' : '（不计入核验率）'}`}
       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${meta.className}`}
     >
-      Q{questionIndex} · {meta.label}
+      Q{questionIndex}
+      {turnKind === 'followup' ? ' 追问' : ''} · {meta.label}
     </span>
   );
 }
@@ -414,7 +418,7 @@ export function ReportView({
             证据核验率（本产品的防幻觉机制）
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            每条加减分都必须能在你的原始作答里找到出处，核验不上的不会被当成证据。
+            针对本轮加/减分证据片段的原文核验统计；逐题命中点与简历深挖命中点亦已同步绑定作答原句。
           </p>
           <div className="mt-4 grid grid-cols-4 gap-2 text-center">
             {(
@@ -446,7 +450,7 @@ export function ReportView({
                   {fallback > 0 && (
                     <>
                       {' '}
-                      其余 {fallback} 条为弱关联，已标注"未采信"，不作为扣分依据。
+                      其余 {fallback} 条为弱关联，已移入下方「仅供参考 · 未采信」折叠区，不作为加减分依据。
                     </>
                   )}
                 </>
@@ -518,14 +522,18 @@ export function ReportView({
                   {item.answerExcerpt}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {item.hitPoints.map((p) => (
-                    <span
-                      key={p}
-                      className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200"
-                    >
-                      ✓ {p}
-                    </span>
-                  ))}
+                  {item.hitPoints.map((p) => {
+                    const ev = item.hitPointEvidences?.find((h) => h.point === p);
+                    return (
+                      <span
+                        key={p}
+                        title={ev ? `原话：${ev.quote}` : undefined}
+                        className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-emerald-200"
+                      >
+                        ✓ {p}
+                      </span>
+                    );
+                  })}
                   {item.missedPoints.map((p) => (
                     <span
                       key={p}
@@ -535,6 +543,15 @@ export function ReportView({
                     </span>
                   ))}
                 </div>
+                {item.hitPointEvidences && item.hitPointEvidences.length > 0 && (
+                  <div className="mt-1.5 space-y-0.5 text-[10px] text-emerald-800/80">
+                    {item.hitPointEvidences.map((ev) => (
+                      <div key={ev.point} className="truncate">
+                        命中出处「{ev.point}」："{ev.quote}"
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {item.layer2Question && (
                   <div className="mt-2 rounded-lg bg-white p-2 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200">
                     <span className="font-semibold text-sky-700">第二层追问：</span>
@@ -808,6 +825,7 @@ export function ReportView({
                       grounding={item.grounding}
                       verified={item.verified}
                       questionIndex={item.questionIndex}
+                      turnKind={item.turnKind}
                     />
                   </div>
                   <blockquote className="mt-2 flex items-start gap-2 border-l-2 border-emerald-400 pl-3 text-xs italic leading-relaxed text-slate-700">
@@ -850,6 +868,7 @@ export function ReportView({
                       grounding={item.grounding}
                       verified={item.verified}
                       questionIndex={item.questionIndex}
+                      turnKind={item.turnKind}
                     />
                   </div>
                   <blockquote className="mt-2 flex items-start gap-2 border-l-2 border-amber-400 pl-3 text-xs italic leading-relaxed text-slate-700">
@@ -873,6 +892,34 @@ export function ReportView({
           </div>
         </div>
       </section>
+
+      {(report.unverifiedEvidences?.length ?? 0) > 0 && (
+        <details className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-xs text-slate-600">
+          <summary className="cursor-pointer select-none font-semibold text-slate-700">
+            仅供参考 · 未采信片段（{report.unverifiedEvidences.length} 条，未通过原文核验，不计入加减分）
+          </summary>
+          <div className="mt-3 space-y-2.5">
+            {report.unverifiedEvidences.map((item, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl border border-slate-200 bg-white p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-700">{item.point}</span>
+                  <GroundingBadge
+                    grounding={item.grounding}
+                    verified={item.verified}
+                    questionIndex={item.questionIndex}
+                    turnKind={item.turnKind}
+                  />
+                </div>
+                <p className="mt-1 italic text-slate-500">最接近原句：“{item.quote}”</p>
+                <p className="mt-1 text-slate-600">{item.explanation}</p>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {/* Next Actions */}
       <section className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-6">
@@ -949,18 +996,31 @@ export function ReportView({
                         </div>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {qr.hitPoints.length > 0 ? (
-                            qr.hitPoints.map((hp, i) => (
-                              <span
-                                key={i}
-                                className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-700 ring-1 ring-emerald-200"
-                              >
-                                {hp}
-                              </span>
-                            ))
+                            qr.hitPoints.map((hp, i) => {
+                              const ev = qr.hitPointEvidences?.find((h) => h.point === hp);
+                              return (
+                                <span
+                                  key={i}
+                                  title={ev ? `原话出处：${ev.quote}` : undefined}
+                                  className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-700 ring-1 ring-emerald-200"
+                                >
+                                  {hp}
+                                </span>
+                              );
+                            })
                           ) : (
                             <span className="text-slate-400">暂未命中预设关键词</span>
                           )}
                         </div>
+                        {qr.hitPointEvidences && qr.hitPointEvidences.length > 0 && (
+                          <div className="mt-1.5 space-y-0.5 text-[11px] text-emerald-800/80">
+                            {qr.hitPointEvidences.map((ev) => (
+                              <div key={ev.point} className="truncate">
+                                出处「{ev.point}」：“{ev.quote}”
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div>
                         <div className="font-semibold text-amber-700">
@@ -1008,6 +1068,11 @@ export function ReportView({
                                 {fu.label}
                               </span>
                               <div className="flex items-center gap-2">
+                                {fu.premiseCorrected && (
+                                  <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800 ring-1 ring-sky-200">
+                                    前提已纠正
+                                  </span>
+                                )}
                                 <span className="rounded-full bg-white px-2 py-0.5 text-[11px] text-amber-800 ring-1 ring-amber-200">
                                   {DEPTH_LABELS[fu.depth]}
                                 </span>
@@ -1055,7 +1120,7 @@ export function ReportView({
         <div className="flex items-center gap-2">
           <MessageSquarePlus className="h-5 w-5 text-indigo-600" />
           <h2 className="text-base font-bold text-slate-900">
-            1 分钟内测反馈（帮助迭代 v0.2）
+            1 分钟内测反馈（帮助持续打磨）
           </h2>
         </div>
         <p className="mt-1 text-xs text-slate-500">

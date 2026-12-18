@@ -19,6 +19,7 @@ export function computeProgressComparison(
     };
   }
 
+  const ownerId = currentSession.ownerId;
   const targetName = normalizeName(currentSession.candidateName);
   const priorCompleted = allSessions
     .filter(
@@ -27,7 +28,9 @@ export function computeProgressComparison(
         s.status === 'completed' &&
         Boolean(s.report) &&
         s.roleId === currentSession.roleId &&
-        normalizeName(s.candidateName) === targetName &&
+        (ownerId
+          ? s.ownerId === ownerId
+          : !s.ownerId && normalizeName(s.candidateName) === targetName) &&
         s.createdAt <= currentSession.createdAt
     )
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));

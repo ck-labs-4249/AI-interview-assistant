@@ -3,10 +3,17 @@ import {
   FollowUpNode,
   FollowUpReview,
   FollowUpTrigger,
+  HitPointEvidence,
   PointMatcher,
   QuestionBlueprint,
 } from '../../shared/types.ts';
-import { matchPoint, matchesRedFlag, pointWeight } from './textMatch.ts';
+import {
+  hasAffirmativeTerm,
+  matchPoint,
+  matchPointWithEvidence,
+  matchesRedFlag,
+  pointWeight,
+} from './textMatch.ts';
 
 /**
  * 追问引擎：把"5 题问卷"变成"5 主线 + 最多 3 次追问"。
@@ -93,6 +100,19 @@ export interface FollowUpDecision {
   reason: string;
 }
 
+export function satisfiesRequires(node: FollowUpNode, answerText?: string): boolean {
+  if (!node.requires || node.requires.length === 0) return true;
+  if (!answerText) return false;
+  return hasAffirmativeTerm(answerText, node.requires);
+}
+
+const PREMISE_CORRECTION_RE =
+  /我没(有)?(说过|提到|讲过|提)|前面没(有)?(说过|提到|具体说)|并没有(说过|提到)|我没按.{0,12}走|我刚才没/;
+
+export function isPremiseCorrection(answerText: string): boolean {
+  return PREMISE_CORRECTION_RE.test(answerText.trim());
+}
+
 /**
  * 决定这一题是否追问。返回 null 表示直接进入下一道主线题。
  */
@@ -101,7 +121,8 @@ export function decideFollowUp(
   signal: AnswerSignal,
   askedIds: string[],
   totalAsked: number,
-  maxTotal: number = MAX_FOLLOW_UPS_PER_SESSION
+  maxTotal: number = MAX_FOLLOW_UPS_PER_SESSION,
+  answerText?: string
 ): FollowUpDecision | null {
   if (totalAsked >= maxTotal) return null;
   if (signal.answerLength < 8) return null;
@@ -111,7 +132,9 @@ export function decideFollowUp(
 
   for (const trigger of TRIGGER_PRIORITY) {
     if (!triggerSatisfied(trigger, signal)) continue;
-    const node = available.find((candidate) => candidate.trigger === trigger);
+    const node = available.find(
+      (candidate) => candidate.trigger === trigger && satisfiesRequires(candidate, answerText)
+    );
     if (!node) continue;
     return { node, trigger, reason: TRIGGER_REASONS[trigger] };
   }
@@ -122,15 +145,16 @@ export function decideFollowUp(
 export interface ScoredFollowUp {
   score: number;
   hitPoints: PointMatcher[];
+  hitPointEvidences: HitPointEvidence[];
   missedPoints: PointMatcher[];
 }
 
 /** 追问单独计分（0-20），最终按 25% 折算进主线题。 */
 export function scoreFollowUpAnswer(node: FollowUpNode, turn: AnswerTurn): ScoredFollowUp {
   const text = turn.answerText.trim();
-  const lower = text.toLowerCase();
 
   const hitPoints: PointMatcher[] = [];
+  const hitPointEvidences: HitPointEvidence[] = [];
   const missedPoints: PointMatcher[] = [];
   let matchedWeight = 0;
   let totalWeight = 0;
@@ -138,8 +162,10 @@ export function scoreFollowUpAnswer(node: FollowUpNode, turn: AnswerTurn): Score
   for (const point of node.expectedPoints) {
     const weight = pointWeight(point);
     totalWeight += weight;
-    if (matchPoint(lower, point).hit) {
+    const res = matchPointWithEvidence(text, point);
+    if (res.hit && res.quote) {
       hitPoints.push(point);
+      hitPointEvidences.push({ point: point.label, quote: res.quote });
       matchedWeight += weight;
     } else {
       missedPoints.push(point);
@@ -154,6 +180,7 @@ export function scoreFollowUpAnswer(node: FollowUpNode, turn: AnswerTurn): Score
   return {
     score: Math.max(0, Math.min(20, Math.round(raw))),
     hitPoints,
+    hitPointEvidences,
     missedPoints,
   };
 }
@@ -172,8 +199,10 @@ export function buildFollowUpReview(node: FollowUpNode, turn: AnswerTurn): Follo
     score: scored.score,
     maxScore: 20,
     hitPoints: scored.hitPoints.map((p) => p.label),
+    hitPointEvidences: scored.hitPointEvidences,
     missedPoints: scored.missedPoints.map((p) => p.label),
     modelAnswer: node.modelAnswer,
+    ...(turn.premiseCorrected ? { premiseCorrected: true } : {}),
   };
 }
 

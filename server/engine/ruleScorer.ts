@@ -7,6 +7,7 @@ import {
   EvidenceItem,
   EvidenceReport,
   FollowUpNode,
+  HitPointEvidence,
   PointMatcher,
   QuestionBlueprint,
   QuestionReview,
@@ -22,7 +23,7 @@ import {
 import {
   detectScoringManipulation,
   findBestClauseForKeywords,
-  matchPoint,
+  matchPointWithEvidence,
   matchesRedFlag,
   pickLongestSubstantiveClause,
   pointWeight,
@@ -69,6 +70,7 @@ interface QuestionEval {
   question: QuestionBlueprint;
   turn: AnswerTurn;
   hitExpected: PointMatcher[];
+  hitPointEvidences: HitPointEvidence[];
   missedExpected: PointMatcher[];
   hitBonus: PointMatcher[];
   triggeredRedFlags: RedFlagRule[];
@@ -90,21 +92,30 @@ function evaluateQuestion(
   const text = mainTurn.answerText.trim();
   const lower = text.toLowerCase();
 
-  const hitExpected = question.expectedPoints.filter((p) => matchPoint(lower, p).hit);
-  const missedExpected = question.expectedPoints.filter((p) => !matchPoint(lower, p).hit);
-  const hitBonus = question.bonusSignals.filter((p) => matchPoint(lower, p).hit);
+  const hitExpected: PointMatcher[] = [];
+  const hitPointEvidences: HitPointEvidence[] = [];
+  const missedExpected: PointMatcher[] = [];
+  let matchedWeight = 0;
+  let totalWeight = 0;
+
+  for (const point of question.expectedPoints) {
+    const weight = pointWeight(point);
+    totalWeight += weight;
+    const res = matchPointWithEvidence(text, point);
+    if (res.hit && res.quote) {
+      hitExpected.push(point);
+      hitPointEvidences.push({ point: point.label, quote: res.quote });
+      matchedWeight += weight;
+    } else {
+      missedExpected.push(point);
+    }
+  }
+
+  const hitBonus = question.bonusSignals.filter((p) => matchPointWithEvidence(text, p).hit);
   const triggeredRedFlags = question.redFlags.filter((r) => matchesRedFlag(lower, r).hit);
 
   const structureHits = STRUCTURE_MARKERS.filter((m) => lower.includes(m.toLowerCase())).length;
   const hasStructure = structureHits >= 2;
-
-  let matchedWeight = 0;
-  let totalWeight = 0;
-  for (const point of question.expectedPoints) {
-    const weight = pointWeight(point);
-    totalWeight += weight;
-    if (matchPoint(lower, point).hit) matchedWeight += weight;
-  }
   const weightRatio = totalWeight > 0 ? matchedWeight / totalWeight : 0;
 
   const restatement = restatementRatio(text, question.prompt);
@@ -143,11 +154,12 @@ function evaluateQuestion(
     });
   }
 
+  const activeFollowUps = followUps.filter((f) => !f.turn.premiseCorrected);
   const questionScore =
-    followUps.length > 0
+    activeFollowUps.length > 0
       ? clamp(
           mainScore * 0.75 +
-            (followUps.reduce((acc, f) => acc + f.score, 0) / followUps.length) * 0.25,
+            (activeFollowUps.reduce((acc, f) => acc + f.score, 0) / activeFollowUps.length) * 0.25,
           0,
           20
         )
@@ -157,6 +169,7 @@ function evaluateQuestion(
     question,
     turn: mainTurn,
     hitExpected,
+    hitPointEvidences,
     missedExpected,
     hitBonus,
     triggeredRedFlags,
@@ -439,9 +452,12 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
     }
 
     for (const followUp of ev.followUps) {
+      if (followUp.turn.premiseCorrected) continue;
       if (followUp.score >= 12) {
         highlights.push({
           questionIndex: ev.question.index,
+          turnKind: 'followup',
+          followUpId: followUp.node.id,
           quote: findBestClauseForKeywords(
             followUp.turn.answerText,
             followUp.node.expectedPoints.flatMap((p) => [...p.keywords, ...(p.synonyms ?? [])])
@@ -454,6 +470,8 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
       } else {
         deductions.push({
           questionIndex: ev.question.index,
+          turnKind: 'followup',
+          followUpId: followUp.node.id,
           quote: pickLongestSubstantiveClause(followUp.turn.answerText),
           verified: true,
           grounding: 'verbatim',
@@ -495,6 +513,7 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
       score: ev.questionScore,
       maxScore: 20,
       hitPoints: ev.hitExpected.map((p) => p.label),
+      hitPointEvidences: ev.hitPointEvidences,
       missedPoints: ev.missedExpected.map((p) => p.label),
       referenceSkeleton: ev.question.referenceSkeleton,
       depthLevel: answeredLevels.length > 0 ? Math.max(...answeredLevels) : undefined,
@@ -517,7 +536,7 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
   if (deductions.some((d) => d.point.includes('没接住'))) {
     const missedFollowUp = evals
       .flatMap((e) => e.followUps)
-      .filter((f) => f.score < 12)
+      .filter((f) => !f.turn.premiseCorrected && f.score < 12)
       .sort((a, b) => a.score - b.score)[0];
     if (missedFollowUp) {
       nextActions.push(
@@ -562,6 +581,7 @@ export function scoreWithRuleEngine(role: RoleProfile, turns: AnswerTurn[]): Evi
     dimensions,
     highlights: highlights.slice(0, 5),
     deductions: deductions.slice(0, 6),
+    unverifiedEvidences: [],
     questionReviews,
     nextActions: nextActions.slice(0, 4),
     depthProfile,

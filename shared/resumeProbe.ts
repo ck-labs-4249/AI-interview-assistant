@@ -1,5 +1,6 @@
 import type {
   DepthLevel,
+  HitPointEvidence,
   PointMatcher,
   ResumeDeepDive,
   ResumeProfile,
@@ -28,7 +29,7 @@ export const MAX_RESUME_DRILLDOWNS = 1;
 export const MAX_TECHS_PER_ITEM = 2;
 export const MAX_RESUME_ITEMS = 30;
 export const MIN_RESUME_ITEM_CHARS = 6;
-const MAX_SOURCE_CHARS = 90;
+const MAX_SOURCE_CHARS = 60;
 
 /* ------------------------------------------------------------------ */
 /* 一、清洗：脱敏 + 去格式                                              */
@@ -88,22 +89,28 @@ const NUMBERING_RE =
 const HEADER_ROW_RE = /\|.*\|/;
 const REDACTION_RE = /已隐藏/g;
 
+/** 课程清单/求职意向行本身不含具体实操经历，无论包含什么技术名词都过滤 */
+const ALWAYS_SKIP_LABEL_RE =
+  /^(?:核心课程|主修课程|专业课程|相关课程|所学课程|修读课程|课程列表|主要课程|求职意向|期望职位|意向岗位|应聘岗位|目标岗位|求职目标)(?:\s*[:：|]\s*|\s+)/;
+
 /**
  * "姓名：/专业：/证书："这类标签行本身不含可追问的经历。
  * 只有同一行里出现了"做过"的动作动词时才保留（例如"证书：X，负责 Y 项目"）。
  */
 const PROFILE_LABEL_RE =
-  /^(?:姓\s*名|性\s*别|年\s*龄|出生|籍\s*贯|民\s*族|政治面貌|电\s*话|手\s*机|邮\s*箱|微\s*信|地\s*址|现居|学\s*校|院\s*校|学\s*院|专\s*业|学\s*历|学\s*位|年\s*级|届\s*别|毕业时间|求职意向|期望职位|期望薪资|期望城市|到岗时间|自我评价|个人评价|兴趣爱好|证\s*书|荣\s*誉|奖\s*项|获奖情况)\s*[:：|]/;
+  /^(?:姓\s*名|性\s*别|年\s*龄|出生|籍\s*贯|民\s*族|政治面貌|电\s*话|手\s*机|邮\s*箱|微\s*信|地\s*址|现居|学\s*校|院\s*校|学\s*院|专\s*业|学\s*历|学\s*位|年\s*级|届\s*别|毕业时间|期望薪资|期望城市|到岗时间|自我评价|个人评价|个人简介|个人总结|基本信息|教育背景|兴趣爱好|证\s*书|荣\s*誉|奖\s*项|获奖情况)(?:\s*[:：|]\s*|\s+)/;
 
-/** 出现这些动词，说明这条素材里确实有"做过的事"，值得追问 */
+/** 出现这些真实执行动作动词，说明这条素材里确实有"做过的事"，值得追问 */
 const EVIDENCE_VERB_RE =
-  /(负责|参与|完成|搭建|部署|复现|配置|开发|实现|输出|编写|撰写|测试|挖掘|加固|整改|排查|带领|主导|优化|修复|设计|上线|运行|维护|组织|演练|审计|评估|渗透|取证|响应)/;
+  /(负责|参与|完成|搭建|部署|配置|开发|实现|输出|编写|撰写|挖掘|加固|整改|排查|带领|主导|优化|修复|设计|上线|维护|组织|演练)/;
 
 function isNoiseItem(item: string): boolean {
   const redactions = item.match(REDACTION_RE)?.length ?? 0;
   if (redactions >= 2) return true;
   // "王强 | 信息安全技术应用 | xx大学" 这种表头：竖线多、信息密度低
   if (HEADER_ROW_RE.test(item) && item.length <= 80) return true;
+  // 课程清单与求职意向行一律不出经历题
+  if (ALWAYS_SKIP_LABEL_RE.test(item)) return true;
   // "姓名：李明 专业：信息安全技术应用" / "证书：NISP 一级" 这类标签行没人能追出深度
   if (PROFILE_LABEL_RE.test(item) && !EVIDENCE_VERB_RE.test(item)) return true;
   // 纯邮箱/电话/链接
@@ -115,8 +122,8 @@ function isNoiseItem(item: string): boolean {
 export function splitResumeItems(text: string): string[] {
   const rawLines = text.split('\n').flatMap((line) => {
     const clean = line.replace(BULLET_RE, '').replace(NUMBERING_RE, '').trim();
-    if (clean.length <= 160) return [clean];
-    // 超长段落按中文分句切开，避免一条素材里塞了整段项目描述
+    if (clean.length <= 60) return [clean];
+    // 较长段落按中文分句切开，避免一条素材里塞了整段项目描述
     return clean
       .split(/(?<=[。；;])/)
       .map((s) => s.trim())
@@ -249,12 +256,12 @@ const TECH_RULES: TechRule[] = [
   {
     id: 'burp',
     label: 'Burp / 抓包改包',
-    pattern: /burp|抓包|改包|repeater|intruder|代理|websocket|mitm/i,
+    pattern: /burp|改包|repeater|intruder|mitmproxy|fiddler|charles|yak(it)?/i,
     affinity: { pentest: 22, soc: 6, compliance: 0 },
     probes: [
       {
         question:
-          '你简历里提到「{item}」。用 Burp 的时候，你判断"这个请求值得深挖"的依据是什么？举一个你实际改过的参数，以及改完发现了什么。',
+          '你简历里提到「{item}」。用改包/代理工具的时候，你判断"这个请求值得深挖"的依据是什么？举一个你实际改过的参数，以及改完发现了什么。',
         intent: '工具熟练度最容易包装，所以只问判断依据和一次真实改动，包装的人答不出来。',
         depth: 2,
         expected: points(
@@ -264,6 +271,39 @@ const TECH_RULES: TechRule[] = [
         ),
         modelAnswer:
           '我一般先看参数语义：带 id、role、status、amount、filePath 这类的一定手动改一遍，再看返回体结构有没有跟着变。实际做过的一次是把请求里的 userId 改成另一个账号的，返回里出现了别人的订单列表，确认是水平越权；整轮只在自己注册的两个账号之间切换，不碰真实用户数据，也没跑并发压测。',
+      },
+    ],
+  },
+  {
+    id: 'packet',
+    label: '网络抓包与协议分析',
+    pattern: /wireshark|tcpdump|pcap|抓包|协议分析|流量包/i,
+    affinity: { pentest: 10, soc: 20, compliance: 10 },
+    probes: [
+      {
+        question:
+          '你简历里提到「{item}」。实际做网络抓包或流量排查时，你常用什么工具和过滤条件？怎么从一堆数据包里快速定位异常或故障点？',
+        intent: '区分"装过 Wireshark"和"真会看包排查"：重点看显示过滤语法、三次握手与异常重传判断。',
+        depth: 2,
+        expected: points(
+          ['说出常用抓包工具与过滤表达式（ip.addr/tcp.port/host）', ['wireshark', 'tcpdump', '过滤', 'ip.addr', 'tcp.port', 'host', '表达式']],
+          ['关注关键协议状态（三次握手、SYN/RST、重传、HTTP 状态）', ['握手', 'syn', 'rst', '重传', '回包', '状态码', 'http']],
+          ['结合时间线或业务影响验证定位结论', ['时间', '验证', '复现', '日志', '定位', '端口']]
+        ),
+        modelAnswer:
+          '平时主机侧排查常用 tcpdump 抓 pcap，拖进 Wireshark 分析；过滤条件会先用 `ip.addr ==` 和 `tcp.port ==` 收窄范围，再看 SYN 有没有收到 SYN-ACK、有没有大量 RST 或重传。比如接口不通时，如果抓包看到有 SYN 没回包，大概率是防火墙策略或路由丢了；如果看到服务端直接回 RST，说明端口没监听。',
+        drillDown: {
+          question: '如果流量已经走了 TLS 加密，看不到明文载荷，你在抓包里还能看哪些关键线索？',
+          intent: '真实面试常追的一刀：TLS 下没法直接看包体时，还知道能看 SNI、证书和握手阶段吗。',
+          depth: 3,
+          expected: points(
+            ['看 ClientHello 里的 SNI/域名与加密套件', ['sni', 'clienthello', '域名', '加密套件', 'tls']],
+            ['看证书链、颁发者/有效期与 Alert 报错位置', ['证书', 'alert', '过期', '握手失败', '颁发']],
+            ['结合外连频次与包长分布做异常识别', ['频次', '心跳', '包长', '周期', '外连']]
+          ),
+          modelAnswer:
+            '即使看不到明文 HTTP，握手阶段仍然是明文的：可以看 ClientHello 里的 SNI 域名、服务端证书链和有效期、以及 TLS Alert 报错是在客户端还是服务端发出的；如果是排查恶意外连，还能看周期性心跳包长和固定间隔，不需要解密也能判断大半。',
+        },
       },
     ],
   },
@@ -356,7 +396,7 @@ const TECH_RULES: TechRule[] = [
         expected: points(
           ['被动层（证书、测绘、历史解析、代码仓库）', ['证书', 'crt', '测绘', 'fofa', '历史', 'github', '仓库']],
           ['主动层（字典爆破、指纹、端口）', ['字典', '爆破', '指纹', '端口', 'nmap', '存活']],
-          ['边缘资产（小程序、APP、关联公司、测试环境）', ['小程序', 'app', '关联', '子公司', '测试', 'dev', '边缘']],
+          ['边缘资产（小程序、APP、关联公司、测试环境）', ['小程序', 'app', '关联', '子公司', '测试环境', 'dev', '边缘']],
           ['归一与去重（表格、指纹、存活标记）', ['表格', '去重', '归一', '指纹', '存活']]
         ),
         modelAnswer:
@@ -566,7 +606,7 @@ const TECH_RULES: TechRule[] = [
   {
     id: 'network',
     label: '网络与防火墙',
-    pattern: /防火墙|acl|nat|路由|交换|vlan|tcp|ospf|网络工程|抓包分析/i,
+    pattern: /防火墙|acl|nat|路由|交换|vlan|tcp|ospf|网络工程/i,
     affinity: { pentest: 8, soc: 16, compliance: 8 },
     probes: [
       {
@@ -638,6 +678,16 @@ function clipSource(item: string): string {
   return item.length > MAX_SOURCE_CHARS ? `${item.slice(0, MAX_SOURCE_CHARS - 1)}…` : item;
 }
 
+/** 生成追问时尽量只引用命中技术点的那一句/短语，避免整行整段塞进问题 */
+function extractMatchedSnippet(item: string, pattern: RegExp): string {
+  const parts = item
+    .split(/[。；;，,\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const hit = parts.find((part) => pattern.test(part));
+  return clipSource(hit ?? item);
+}
+
 /** 从简历文本生成脱敏后的深挖题库（最多 MAX_PROBE_POOL 条） */
 export function buildResumeProfile(
   rawText: string,
@@ -682,12 +732,13 @@ export function buildResumeProfile(
       const affinity = (rule.affinity as Record<RoleBucket, number>)[bucket] ?? 0;
       const orderBonus = Math.max(0, 12 - itemIdx * 2);
       const diversityBonus = used === 0 ? 6 : 0;
+      const snippet = extractMatchedSnippet(item, rule.pattern);
 
       candidates.push({
         id: `rp_${itemIdx + 1}_${rule.id}${used > 0 ? `_${used + 1}` : ''}`,
-        source: clipSource(item),
+        source: snippet,
         techLabel: rule.label,
-        question: template.question.replace('{item}', clipSource(item)),
+        question: template.question.replace('{item}', snippet),
         intent: template.intent,
         depth: template.depth,
         expectedPoints: template.expected,
@@ -743,14 +794,100 @@ export function pickProbesForInterview(
 
 export interface ProbeEvaluation {
   hitPoints: string[];
+  hitPointEvidences: HitPointEvidence[];
   missedPoints: string[];
   ratio: number;
 }
 
-function hitPoint(text: string, point: PointMatcher): boolean {
+const RESUME_LEADING_NEGATION = [
+  '不',
+  '没',
+  '未',
+  '无',
+  '别',
+  '勿',
+  '拒绝',
+  '避免',
+  '禁止',
+  '绝不',
+  '并非',
+  '不是',
+  '不再',
+  '不用',
+];
+
+const RESUME_TRAILING_NEGATION = [
+  '不太会',
+  '不会',
+  '没用过',
+  '没做过',
+  '不熟悉',
+  '不太熟',
+  '不太懂',
+  '不了解',
+  '不清楚',
+  '没学过',
+  '没接触过',
+  '不懂',
+  '没配过',
+  '没写过',
+  '没测过',
+  '没用',
+  '没做',
+  '没碰过',
+  '不怎么会',
+];
+
+function hasResumeNegationAround(textLower: string, index: number, kwLen: number): boolean {
+  const beforeRaw = textLower.slice(Math.max(0, index - 8), index);
+  const beforePart = beforeRaw.split(/[，。！？!?；;,\n]/).pop() ?? '';
+  if (RESUME_LEADING_NEGATION.some((tok) => beforePart.includes(tok))) return true;
+
+  const afterRaw = textLower.slice(index + kwLen, Math.min(textLower.length, index + kwLen + 8));
+  const afterPart = afterRaw.split(/[，。！？!?；;,\n]/)[0] ?? '';
+  return RESUME_TRAILING_NEGATION.some((tok) => afterPart.includes(tok));
+}
+
+function isResumeNegationPoint(point: PointMatcher, lowerKw: string): boolean {
+  if (RESUME_LEADING_NEGATION.some((tok) => lowerKw.startsWith(tok))) return true;
+  return /拒绝|停止|不[能可要碰做改留删遍历]|禁止|避免|无害|未授权|不出网|无回显/.test(
+    point.label
+  );
+}
+
+function findClauseAt(answerText: string, index: number): string {
+  const clauses = answerText
+    .split(/[。！？!?；;\r\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (clauses.length === 0) return answerText.trim();
+  const targetSub = answerText.slice(index, Math.min(answerText.length, index + 12)).trim();
+  const found = clauses.find((c) => targetSub && c.includes(targetSub));
+  const picked = found ?? clauses[0];
+  return picked.length > 100 ? `${picked.slice(0, 97)}...` : picked;
+}
+
+function matchResumePoint(text: string, point: PointMatcher): string | null {
   const haystack = text.toLowerCase();
   const pool = [...point.keywords, ...(point.synonyms ?? [])];
-  return pool.some((keyword) => keyword.trim() && haystack.includes(keyword.toLowerCase()));
+  for (const keyword of pool) {
+    const clean = keyword.trim();
+    if (!clean) continue;
+    const lowerKw = clean.toLowerCase();
+    let from = 0;
+    while (from <= haystack.length) {
+      const idx = haystack.indexOf(lowerKw, from);
+      if (idx < 0) break;
+      if (
+        isResumeNegationPoint(point, lowerKw) ||
+        !hasResumeNegationAround(haystack, idx, lowerKw.length)
+      ) {
+        return findClauseAt(text, idx);
+      }
+      from = idx + lowerKw.length;
+    }
+  }
+  return null;
 }
 
 export function evaluateResumeAnswer(
@@ -759,16 +896,28 @@ export function evaluateResumeAnswer(
 ): ProbeEvaluation {
   const text = (answerText ?? '').trim();
   if (!text) {
-    return { hitPoints: [], missedPoints: expectedPoints.map((p) => p.label), ratio: 0 };
+    return {
+      hitPoints: [],
+      hitPointEvidences: [],
+      missedPoints: expectedPoints.map((p) => p.label),
+      ratio: 0,
+    };
   }
   const hit: string[] = [];
+  const hitPointEvidences: HitPointEvidence[] = [];
   const missed: string[] = [];
   for (const point of expectedPoints) {
-    if (hitPoint(text, point)) hit.push(point.label);
-    else missed.push(point.label);
+    const quote = matchResumePoint(text, point);
+    if (quote) {
+      hit.push(point.label);
+      hitPointEvidences.push({ point: point.label, quote });
+    } else {
+      missed.push(point.label);
+    }
   }
   return {
     hitPoints: hit,
+    hitPointEvidences,
     missedPoints: missed,
     ratio: expectedPoints.length > 0 ? hit.length / expectedPoints.length : 0,
   };
@@ -811,7 +960,7 @@ export function buildResumeDeepDive(params: {
     const probe = probeMap.get(turn.resumeProbeId!);
     const evaluation = probe
       ? evaluateResumeAnswer(probe.expectedPoints, turn.answerText)
-      : { hitPoints: [], missedPoints: [], ratio: 0 };
+      : { hitPoints: [], hitPointEvidences: [], missedPoints: [], ratio: 0 };
     const drillTurn = drillTurns.find((t) => t.resumeProbeId === turn.resumeProbeId);
     const drillEval =
       probe?.drillDown && drillTurn
@@ -825,6 +974,7 @@ export function buildResumeDeepDive(params: {
       question: probe?.question ?? '',
       answerExcerpt: excerptOf(turn.answerText),
       hitPoints: evaluation.hitPoints,
+      hitPointEvidences: evaluation.hitPointEvidences,
       missedPoints: evaluation.missedPoints,
       ...(probe?.drillDown && drillTurn
         ? {
@@ -857,13 +1007,19 @@ export function buildResumeDeepDive(params: {
   }
   const hitRatio = totalPoints > 0 ? Number((totalHit / totalPoints).toFixed(2)) : 0;
 
+  const hasPassedLayer2 =
+    drillTurns.length > 0 && items.some((i) => i.layer2Hit === true);
   const recovered = items.some(
     (i) => i.layer2Hit === true && i.hitPoints.length <= 1
   );
 
   const recoverableVerdict =
-    hitRatio >= 0.75
-      ? '简历上的东西你真答得上来，面试官再往下挖两层也站得住。'
+    hitRatio >= 0.75 && hasPassedLayer2
+      ? '简历上的东西你真答得上来，而且扛住了第二层追问，面试官再往下挖也站得住。'
+      : hitRatio >= 0.75 && drillTurns.length === 0
+      ? '第一层简历核验得分点覆盖较好（本轮未触发第二层深挖），建议针对核心项目再自练“假设前提改变或失败后怎么验证”的二次追问。'
+      : hitRatio >= 0.75
+      ? '第一层简历核验答得不错，但第二层追问没有接住——面试官顺着细节再追一问时容易露怯。'
       : recovered
       ? '第一层讲得虚，但被追问一层后又接住了——说明你真做过，问题在表达没组织好，不在经历。'
       : hitRatio >= 0.45
@@ -885,16 +1041,28 @@ export function buildResumeDeepDive(params: {
 
   const nextActions: string[] = [];
   const weakest = [...items].sort((a, b) => a.hitPoints.length - b.hitPoints.length)[0];
-  if (weakest) {
+  if (weakest && weakest.missedPoints.length > 0) {
     nextActions.push(
-      `把简历里「${clipSource(weakest.source)}」这一段重写成能讲 60 秒的版本：你负责什么 → 具体怎么做 → 怎么验证做对了。`
+      `围绕「${clipSource(weakest.source)}」补齐本轮遗漏点（${weakest.missedPoints
+        .slice(0, 2)
+        .join('、')}），用“我负责哪一步 → 怎么操作 → 怎么验证”重写 60 秒表达。`
     );
   }
-  if (items.some((i) => i.missedPoints.some((p) => /边界|成本|痕迹|授权/.test(p)))) {
-    nextActions.push('被追问到边界与成本时，先说"哪一层我停手、为什么"，这是加分最快的表达。');
+  const otherMissedItem = items.find(
+    (item) => item.probeId !== weakest?.probeId && item.missedPoints.length > 0
+  );
+  if (otherMissedItem) {
+    nextActions.push(
+      `「${otherMissedItem.techLabel}」可重点补一句「${otherMissedItem.missedPoints[0]}」，让面试官看到你的验证方法。`
+    );
   }
-  if (drillTurns.length === 0) {
-    nextActions.push('简历题没有触发第二层追问：说明你答得太空或太短，下一轮试着给一个可复现的具体动作。');
+  if (drillTurns.length === 0 && nextActions.length < 2) {
+    nextActions.push(
+      '本轮未触发第二层追问（仅完成第一层核验），下一轮可自行加练“如果工具被拦或无回显怎么办”的二层衔接。'
+    );
+  }
+  if (nextActions.length === 0) {
+    nextActions.push('简历核验覆盖度已较高，建议结合模拟面试报告继续打磨不同前提下的应变回答。');
   }
 
   return {

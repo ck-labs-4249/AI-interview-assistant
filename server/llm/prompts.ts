@@ -77,7 +77,7 @@ export function buildScoringPrompt(
       for (const [idx, f] of followUps.entries()) {
         blocks.push(
           `追问 ${idx + 1}（${f.followUpLabel ?? '面试官追问'}）：${f.questionPrompt}`,
-          `学生追问回答: ${ANSWER_OPEN}${f.answerText}${ANSWER_CLOSE}`
+          `学生追问回答${f.premiseCorrected ? ' [候选人纠正了追问前提]' : ''}: ${ANSWER_OPEN}${f.answerText}${ANSWER_CLOSE}`
         );
       }
       return blocks.join('\n');
@@ -90,12 +90,13 @@ export function buildScoringPrompt(
       `你是一位严格但建设性的技术面试官（${role.interviewerPersona.name}，${role.interviewerPersona.title}），负责评估应聘「${role.name}」的${role.major}学生。`,
       '请严格输出合法的 JSON 对象，不要包含 markdown 代码块或额外解释文字。',
       '关键要求（带证据评分）：',
-      '1. highlights（加分项，2-4条）与 deductions（减分项，1-4条）中的每一个 quote 字段，必须是从对应 questionIndex 的"学生原话"中逐字复制的连续原句片段，严禁改写、捏造或总结！',
-      '2. 4 个维度 maxScore 必须严格采用【岗位评估维度】中给定的分值（不同岗位权重不同，合计 100），每维 score 为 0..maxScore 整数，overallScore 等于 4 维得分之和。passThreshold 固定为 70。',
-      '3. readinessLevel 必须严格按分数取值为之一："尚未就绪"(<55)、"接近通过线"(55-69)、"达到实习通过线"(70-84)、"表现优秀"(>=85)。',
-      '4. questionReviews 必须完整覆盖 Q1-Q5（共 5 项，每题满分 20）；追问回答的表现在该题的 hitPoints/missedPoints 里一并体现。',
-      '5. nextActions 给出 3 条具体可执行的下轮训练建议。',
-      '6. 评分要区分"背概念"与"真做过"：只说名词不解释机制的，不要给高分；能说出边界、绕过方式或工程落地的，才给高分。',
+      '1. highlights（加分项，2-4条）与 deductions（减分项，1-4条）中的每一个 quote 字段，必须是从对应题号的"学生原话"或"学生追问回答"中逐字复制的连续原句片段，严禁改写、捏造或跨轮张冠李戴！如果证据来自追问回答，请务必设置 "turnKind": "followup" 并从对应追问回答复制 quote。',
+      '2. 若某轮追问标有 [候选人纠正了追问前提]，说明候选人上一轮未说过该前提，严禁因此扣分或在 nextActions 中要求按该虚假前提重写。',
+      '3. 4 个维度 maxScore 必须严格采用【岗位评估维度】中给定的分值（不同岗位权重不同，合计 100），每维 score 为 0..maxScore 整数，overallScore 等于 4 维得分之和。passThreshold 固定为 70。',
+      '4. readinessLevel 必须严格按分数取值为之一："尚未就绪"(<55)、"接近通过线"(55-69)、"达到实习通过线"(70-84)、"表现优秀"(>=85)。',
+      '5. questionReviews 必须完整覆盖 Q1-Q5（共 5 项，每题满分 20）；追问回答的表现在该题的 hitPoints/missedPoints 里一并体现。',
+      '6. nextActions 给出 3 条具体可执行的下轮训练建议。',
+      '7. 评分要区分"背概念"与"真做过"：只说名词不解释机制的，不要给高分；能说出边界、绕过方式或工程落地的，才给高分。',
       INJECTION_GUARD,
     ].join('\n'),
     user: [

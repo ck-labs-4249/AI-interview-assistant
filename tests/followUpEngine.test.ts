@@ -126,7 +126,8 @@ describe('FollowUpEngine：追问决策', () => {
     expect(poor.score).toBeGreaterThanOrEqual(0);
   });
 
-  it('三道岗位题库都配了追问分支，且深度覆盖 L3/L4', () => {
+  it('三道岗位题库都配了追问分支，深度覆盖 L3/L4，且不含虚假前置断言', () => {
+    const forbiddenPremiseRe = /你说按|你提到做|按你说的这个上传|你回滚了|你说挖到了|你说 Redis/;
     for (const roleId of ['infosec-soc-ops', 'infosec-pentest', 'infosec-compliance']) {
       const role = getRoleById(roleId);
       const followUps = role.questions.flatMap((q) => q.followUps);
@@ -134,6 +135,29 @@ describe('FollowUpEngine：追问决策', () => {
       expect(followUps.some((f) => f.depth >= 3)).toBe(true);
       expect(followUps.some((f) => f.depth >= 4)).toBe(true);
       expect(role.reverseQuestion.categories.length).toBeGreaterThanOrEqual(3);
+      for (const f of followUps) {
+        expect(f.prompt).not.toMatch(forbiddenPremiseRe);
+      }
     }
+  });
+
+  it('没说 PDCERF 时 SOC Q3 不触发 PDCERF 追问，没说 SRC 时渗透 Q1 不触发 SRC 追问', () => {
+    const soc = getRoleById('infosec-soc-ops');
+    const socQ3 = soc.questions[2];
+    const socNoPdcerf = '首先使用安全组和 iptables 隔离封禁外连并保留快照，再查 /var/log/secure、last 与 authorized_keys，接着用 ss、ps 和 crontab 查持久化，最后上报并改密加固。';
+    const socSig = computeAnswerSignal(socQ3, turn(socNoPdcerf));
+    const socDecision = decideFollowUp(socQ3, socSig, [], 0, MAX_FOLLOW_UPS_PER_SESSION, socNoPdcerf);
+    expect(socDecision).not.toBeNull();
+    expect(socDecision!.node.id).not.toBe('soc-q3-strong-pdcerf');
+
+    const pentest = getRoleById('infosec-pentest');
+    const penQ1 = pentest.questions[0];
+    const penNoSrc = '我是信息安全专业学生，平时在 Pikachu 靶场复现漏洞，最擅长越权漏洞分析。';
+    const penSig = computeAnswerSignal(penQ1, {
+      ...turn(penNoSrc),
+      questionIndex: 1,
+    });
+    const penDecision = decideFollowUp(penQ1, penSig, [], 0, MAX_FOLLOW_UPS_PER_SESSION, penNoSrc);
+    expect(penDecision?.node.id).not.toBe('pentest-q1-strong-asset');
   });
 });

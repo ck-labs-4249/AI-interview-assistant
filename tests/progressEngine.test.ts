@@ -51,4 +51,27 @@ describe('ProgressEngine multi-attempt delta calculation', () => {
     expect(r2Done.progress!.scoreDeltaFromPrevious!).toBeGreaterThan(15);
     expect(r2Done.progress!.dimensionDeltas).toHaveLength(4);
   });
+
+  it('isolates progress history by ownerId even when two candidates use the same nickname', async () => {
+    const repo = new InMemorySessionStore();
+    const engine = new InterviewEngine(repo, null);
+
+    const a1 = await engine.startSession('相同昵称', 'infosec-soc-ops', undefined, 'owner_hash_a');
+    const a1Done = await playToCompletion(engine, a1.session.id, {
+      mains: ['随便看看。', '直接重启。', '重装。', '不知道。', '先不报备直接扫。'],
+      followUp: '不清楚。',
+      reverse: '没有了。',
+    });
+
+    const b1 = await engine.startSession('相同昵称', 'infosec-soc-ops', undefined, 'owner_hash_b');
+    const b1Done = await playToCompletion(engine, b1.session.id, {
+      mains: ['了解 SOC 告警研判。', '3389 RDP。', '先隔离留证。', '基线加固。', '拒绝未授权。'],
+      followUp: '按规则调优。',
+      reverse: '团队用什么 SIEM？',
+    });
+
+    expect(a1Done.progress?.attemptNumber).toBe(1);
+    expect(b1Done.progress?.attemptNumber).toBe(1);
+    expect(b1Done.progress?.previousSessionId).toBeUndefined();
+  });
 });

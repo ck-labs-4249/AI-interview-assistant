@@ -7,6 +7,11 @@ import { ZodError } from 'zod';
 import { DomainError, InterviewEngine } from './engine/interviewEngine.ts';
 import { createLLMProvider, LLMProvider } from './llm/provider.ts';
 import { LLMSettingsService } from './llm/settings.ts';
+import {
+  isLoopbackRequest,
+  isValidAdminRequest,
+  requireAdminAccess,
+} from './middleware/auth.ts';
 import { createFeedbackRouter } from './routes/feedback.ts';
 import { createRolesRouter } from './routes/roles.ts';
 import { createSessionsRouter } from './routes/sessions.ts';
@@ -20,32 +25,41 @@ export function defaultSettingsPath(): string {
 export function createApp(
   repo: SessionRepository = new JsonFileSessionStore(),
   llmProvider: LLMProvider | null = createLLMProvider(),
-  settingsService?: LLMSettingsService
+  settingsService?: LLMSettingsService,
+  options?: { adminToken?: string }
 ) {
   const app = express();
   const settings = settingsService ?? new LLMSettingsService(defaultSettingsPath());
+  const adminToken = options?.adminToken ?? (process.env.ADMIN_TOKEN?.trim() || undefined);
   let activeProvider: LLMProvider | null = llmProvider ?? settings.getProvider();
   const engine = new InterviewEngine(repo, activeProvider);
 
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', (req, res) => {
     const publicSettings = settings.toPublic();
+    const isAdmin = isValidAdminRequest(req, adminToken);
     res.json({
       ok: true,
       mode: activeProvider ? activeProvider.mode : 'offline-rule',
       model: activeProvider?.modelName ?? null,
-      baseUrl: activeProvider?.baseUrl ?? null,
-      settingsSource: publicSettings.source,
-      hasApiKey: publicSettings.hasKey,
+      settingsAdminOnly: Boolean(adminToken) || !isLoopbackRequest(req),
+      ...(isAdmin
+        ? {
+            baseUrl: activeProvider?.baseUrl ?? null,
+            settingsSource: publicSettings.source,
+            hasApiKey: publicSettings.hasKey,
+          }
+        : {}),
     });
   });
 
   app.use('/api/roles', createRolesRouter());
-  app.use('/api/sessions', createSessionsRouter(engine));
-  app.use('/api', createFeedbackRouter(engine));
+  app.use('/api/sessions', createSessionsRouter(engine, adminToken));
+  app.use('/api', createFeedbackRouter(engine, adminToken));
   app.use(
     '/api/settings',
+    requireAdminAccess(adminToken),
     createSettingsRouter(settings, () => {
       activeProvider = settings.getProvider();
       engine.setLLMProvider(activeProvider);

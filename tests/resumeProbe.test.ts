@@ -58,9 +58,11 @@ describe('简历清洗与解析', () => {
     expect(profile.probes).toHaveLength(0);
   });
 
-  it('"姓名：/专业：/证书："这类标签行不会生成"这段你负责哪一块"的假追问', () => {
+  it('"姓名：/专业：/证书/核心课程/求职意向："这类标签行不会生成假追问', () => {
     const resume = [
       '姓名：李明  专业：信息安全技术应用（大三）',
+      '核心课程：计算机网络、Linux 基础、Web 渗透测试与应急响应',
+      '求职意向：安全运营实习生',
       '技能：Linux / Python / Burp Suite / Wireshark',
       '证书：NISP 一级',
       '自我评价：学习能力强，抗压能力好',
@@ -71,10 +73,32 @@ describe('简历清洗与解析', () => {
     const sources = profile.probes.map((p) => p.source);
 
     expect(sources.some((s) => s.includes('姓名'))).toBe(false);
+    expect(sources.some((s) => s.includes('核心课程'))).toBe(false);
+    expect(sources.some((s) => s.includes('求职意向'))).toBe(false);
     expect(sources.some((s) => s.includes('证书'))).toBe(false);
     expect(sources.some((s) => s.includes('自我评价'))).toBe(false);
     // 含动作动词的真实经历必须保留
     expect(sources.some((s) => s.includes('防火墙'))).toBe(true);
+  });
+
+  it('只写熟悉 Wireshark 抓包时出网络抓包题，不会硬出 Burp 改包题', () => {
+    const profile = buildResumeProfile(
+      '- 熟练使用 Wireshark 进行网络抓包分析，排查 TCP 握手异常',
+      { roleId: 'infosec-pentest' }
+    );
+    expect(profile.probes.some((p) => p.techLabel === '网络抓包与协议分析')).toBe(true);
+    expect(profile.probes.some((p) => p.techLabel === 'Burp / 抓包改包')).toBe(false);
+    expect(profile.probes[0].question).not.toContain('Burp');
+  });
+
+  it('长段简历会自动分句，追问只引用命中句', () => {
+    const longResume =
+      '我平时做过很多校内安全实验；其中使用 Burp Suite 改包发现过订单水平越权漏洞；另外也协助同学配置过 Linux 基础环境并写过总结文档。';
+    const profile = buildResumeProfile(longResume, { roleId: 'infosec-pentest' });
+    const burpProbe = profile.probes.find((p) => p.techLabel === 'Burp / 抓包改包');
+    expect(burpProbe).toBeDefined();
+    expect(burpProbe!.source.length).toBeLessThanOrEqual(60);
+    expect(burpProbe!.source).toContain('Burp Suite');
   });
 
   it('标签行里如果确实写了做过的事，仍然会保留追问', () => {
@@ -180,5 +204,51 @@ describe('简历题判分与报告', () => {
     expect(
       buildResumeDeepDive({ profile, probes: profile.probes, turns: [] })
     ).toBeUndefined();
+  });
+
+  it('"抓包不太会"不被判命中抓包得分点；"渗透测试"不误命中边缘资产测试环境', () => {
+    const wsProfile = buildResumeProfile(
+      '- 使用 Wireshark 抓包排查网络延时与重传',
+      { roleId: 'infosec-soc-ops' }
+    );
+    const wsProbe = wsProfile.probes.find((p) => p.techLabel === '网络抓包与协议分析')!;
+    const evalRes = evaluateResumeAnswer(
+      wsProbe.expectedPoints,
+      '我用过 ping 和 telnet，抓包不太会，平时只看接口状态码。'
+    );
+    expect(evalRes.hitPoints.some((h) => h.includes('抓包'))).toBe(false);
+
+    const reconProfile = buildResumeProfile(
+      '- 负责目标企业域名的资产收集与子域枚举',
+      { roleId: 'infosec-pentest' }
+    );
+    const reconProbe = reconProfile.probes.find((p) => p.techLabel.includes('资产收集'))!;
+    const reconEval = evaluateResumeAnswer(
+      reconProbe.expectedPoints,
+      '我只做了常规的渗透测试和子域枚举，没有进一步梳理别的入口。'
+    );
+    expect(reconEval.hitPoints.some((h) => h.includes('边缘资产'))).toBe(false);
+  });
+
+  it('未触发第二层追问时不出现"再挖两层也站得住"或"答得太空或太短"的错误结论', () => {
+    const profile = buildResumeProfile(RESUME, { roleId: 'infosec-pentest' });
+    const probe = profile.probes.find((p) => p.techLabel === 'SQL 注入')!;
+
+    const deepDive = buildResumeDeepDive({
+      profile,
+      probes: profile.probes,
+      turns: [
+        {
+          resumeProbeId: probe.id,
+          resumeLayer: 1,
+          answerText:
+            '我会先用 %09 和内联注释拆解关键字；如果失效说明 WAF 在做语义或参数化规则限制；另外 SLEEP 会留在日志中触发告警。',
+        },
+      ],
+    })!;
+
+    expect(deepDive.drillDownCount).toBe(0);
+    expect(deepDive.verdict).not.toContain('再往下挖两层也站得住');
+    expect(deepDive.nextActions.join(' ')).not.toContain('答得太空或太短');
   });
 });

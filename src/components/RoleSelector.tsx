@@ -173,7 +173,7 @@ function ResumeIntake({
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-700">
                   <ListChecks className="h-3.5 w-3.5 text-indigo-600" />
-                  面试官大概率会这样问你（可先背下来）
+                  简历技术点预热方向（本轮将按岗位随机深挖其中 {Math.min(PROBES_PER_INTERVIEW, probes.length)} 项）
                 </span>
                 {probes.length > 3 && (
                   <button
@@ -260,13 +260,13 @@ export function RoleSelector({
               信息安全技术应用 · AI 模拟面试官
             </h1>
             <p className="max-w-2xl text-sm text-slate-300 leading-relaxed">
-              v0.1 聚焦单轮高频实战：选定目标岗位，完成 5 道真实面经高频题 + 面试官临场追问 +
-              反问环节，立即获得逐句绑定你原话的「加/减分证据报告」与深度画像，反复二刷可直接量化分数提升。
+              聚焦信息安全技术应用面试前高强度实训：选定目标岗位，完成 5 道真实面经高频题 +
+              面试官临场追问 + 反问环节，立即获得逐句绑定你原话的「加/减分证据报告」与深度画像，反复二刷量化提分。
             </p>
           </div>
           <div className="shrink-0 rounded-xl bg-white/10 p-4 backdrop-blur-sm ring-1 ring-white/15">
             <div className="text-xs text-slate-300">一轮时长</div>
-            <div className="mt-0.5 text-2xl font-bold">5 题 + 追问 / ~10 分钟</div>
+            <div className="mt-0.5 text-2xl font-bold">5 主线 + 追问 / 约 10–15 分钟</div>
             <div className="mt-1 text-xs text-emerald-300">实习通过线：70 / 100 分</div>
           </div>
         </div>

@@ -9,6 +9,7 @@ import {
   QuestionBlueprint,
   ResumeProbe,
   RoleProfile,
+  SessionSummary,
   SubmitFeedbackInput,
 } from '../../shared/types.ts';
 import {
@@ -21,10 +22,12 @@ import {
 } from '../../shared/resumeProbe.ts';
 import { DEFAULT_ROLE_ID, getRoleById, hasRole } from '../../config/roles/index.ts';
 import { LLMProvider } from '../llm/provider.ts';
+import type { AccessContext } from '../middleware/auth.ts';
 import { SessionRepository } from '../storage/fileStore.ts';
 import {
   computeAnswerSignal,
   decideFollowUp,
+  isPremiseCorrection,
   MAX_FOLLOW_UPS_PER_SESSION,
 } from './followUpEngine.ts';
 import { evaluateSession } from './scoringEngine.ts';
@@ -122,8 +125,38 @@ function buildOfflineFollowUpNote(node: FollowUpNode): string {
     case 'weak_answer':
       return '没关系，我们换个角度再问一次。';
     default:
-      return '你刚提到这个点，我想顺着问一句。';
+      return '关于这一块，我想顺着再深入问一句。';
   }
+}
+
+export function toSessionSummary(session: InterviewSession): SessionSummary {
+  return {
+    id: session.id,
+    candidateName: session.candidateName,
+    roleId: session.roleId,
+    roleName: session.roleName,
+    status: session.status,
+    currentQuestionIndex: session.currentQuestionIndex,
+    createdAt: session.createdAt,
+    ...(session.completedAt ? { completedAt: session.completedAt } : {}),
+    ...(session.report
+      ? {
+          overallScore: session.report.overallScore,
+          passThreshold: session.report.passThreshold,
+        }
+      : {}),
+    attemptNumber: session.progress?.attemptNumber ?? 1,
+    ...(session.progress?.scoreDeltaFromPrevious !== undefined
+      ? { scoreDeltaFromPrevious: session.progress.scoreDeltaFromPrevious }
+      : {}),
+    ...(session.progress?.scoreDeltaFromBaseline !== undefined
+      ? { scoreDeltaFromBaseline: session.progress.scoreDeltaFromBaseline }
+      : {}),
+    ...(session.feedback
+      ? { feedbackHelpfulnessRating: session.feedback.helpfulnessRating }
+      : {}),
+    followUpCount: session.turns.filter((t) => t.kind === 'followup').length,
+  };
 }
 
 export interface AnalyticsSummary {
@@ -175,10 +208,18 @@ export class InterviewEngine {
     this.llmProvider = provider;
   }
 
+  private assertSessionAccess(session: InterviewSession, access?: AccessContext): void {
+    if (!access || access.isAdmin) return;
+    if (!access.ownerId || session.ownerId !== access.ownerId) {
+      throw new DomainError('无权访问该面试记录', 403);
+    }
+  }
+
   async startSession(
     candidateName: string,
     requestedRoleId?: string,
-    resumeInput?: { text?: string; sourceName?: string }
+    resumeInput?: { text?: string; sourceName?: string },
+    ownerId?: string
   ): Promise<{
     session: InterviewSession;
     role: RoleProfile;
@@ -208,6 +249,7 @@ export class InterviewEngine {
 
     const session: InterviewSession = {
       id: `sess_${crypto.randomUUID().slice(0, 12)}`,
+      ...(ownerId ? { ownerId } : {}),
       candidateName: cleanName,
       roleId: role.id,
       roleName: role.name,
@@ -270,7 +312,10 @@ export class InterviewEngine {
     return pickProbesForInterview(session.resume).find((p) => !asked.has(p.id));
   }
 
-  async getSessionDetail(sessionId: string): Promise<{
+  async getSessionDetail(
+    sessionId: string,
+    access?: AccessContext
+  ): Promise<{
     session: InterviewSession;
     role: RoleProfile;
     currentQuestion?: PublicQuestion;
@@ -279,6 +324,7 @@ export class InterviewEngine {
     if (!session) {
       throw new DomainError(`未找到面试记录：${sessionId}`, 404);
     }
+    this.assertSessionAccess(session, access);
     const role = getRoleById(session.roleId);
     return { session, role, currentQuestion: this.resolveCurrentQuestion(role, session) };
   }
@@ -286,10 +332,14 @@ export class InterviewEngine {
   async listSessions(filter?: {
     candidateName?: string;
     roleId?: string;
+    ownerId?: string;
   }): Promise<InterviewSession[]> {
     const all = await this.repo.list();
     return all
       .filter((s) => {
+        if (filter?.ownerId && s.ownerId !== filter.ownerId) {
+          return false;
+        }
         if (
           filter?.candidateName &&
           s.candidateName.trim().toLowerCase() !== filter.candidateName.trim().toLowerCase()
@@ -304,11 +354,21 @@ export class InterviewEngine {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  async listSessionSummaries(filter?: {
+    candidateName?: string;
+    roleId?: string;
+    ownerId?: string;
+  }): Promise<SessionSummary[]> {
+    const sessions = await this.listSessions(filter);
+    return sessions.map(toSessionSummary);
+  }
+
   async submitAnswer(
     sessionId: string,
     answerText: string,
     durationSec = 0,
-    facialMetrics?: FacialMetricsSnapshot
+    facialMetrics?: FacialMetricsSnapshot,
+    access?: AccessContext
   ): Promise<{
     session: InterviewSession;
     role: RoleProfile;
@@ -318,6 +378,7 @@ export class InterviewEngine {
     if (!session) {
       throw new DomainError(`未找到面试记录：${sessionId}`, 404);
     }
+    this.assertSessionAccess(session, access);
     if (session.status === 'completed') {
       throw new DomainError('本轮模拟面试已结束，无法继续提交回答', 400);
     }
@@ -450,7 +511,14 @@ export class InterviewEngine {
 
     // 追问阶段回答完 → 本题结束，进入下一道主线
     if (isFollowUpStage) {
-      turn.interviewerNote = '好，这一题先到这里，我们继续往下走。';
+      const corrected = isPremiseCorrection(cleanAnswer);
+      if (corrected) {
+        turn.premiseCorrected = true;
+        turn.interviewerNote =
+          '抱歉，刚才是我把前提说串了，已记录你的纠正，我们按你实际作答内容评估，继续下一题。';
+      } else {
+        turn.interviewerNote = '好，这一题先到这里，我们继续往下走。';
+      }
       session.turns.push(turn);
       session.activeFollowUpId = undefined;
       this.advanceMain(session, role);
@@ -468,7 +536,8 @@ export class InterviewEngine {
       signal,
       askedIds,
       session.askedFollowUps.length,
-      MAX_FOLLOW_UPS_PER_SESSION
+      MAX_FOLLOW_UPS_PER_SESSION,
+      turn.answerText
     );
 
     if (decision) {
@@ -570,12 +639,14 @@ export class InterviewEngine {
 
   async submitFeedback(
     sessionId: string,
-    input: SubmitFeedbackInput
+    input: SubmitFeedbackInput,
+    access?: AccessContext
   ): Promise<InterviewSession> {
     const session = await this.repo.getById(sessionId);
     if (!session) {
       throw new DomainError(`未找到面试记录：${sessionId}`, 404);
     }
+    this.assertSessionAccess(session, access);
     if (session.status !== 'completed') {
       throw new DomainError('请先完成整场模拟面试并查看报告后再提交反馈', 400);
     }
@@ -592,14 +663,17 @@ export class InterviewEngine {
     return session;
   }
 
-  async getAnalyticsSummary(): Promise<AnalyticsSummary> {
-    const all = (await this.repo.list()).sort((a, b) =>
+  async getAnalyticsSummary(filter?: { ownerId?: string }): Promise<AnalyticsSummary> {
+    const rawAll = (await this.repo.list()).sort((a, b) =>
       a.createdAt.localeCompare(b.createdAt)
     );
+    const all = filter?.ownerId
+      ? rawAll.filter((s) => s.ownerId === filter.ownerId)
+      : rawAll;
     const completed = all.filter((s) => s.status === 'completed' && s.report);
 
     const uniqueCandidates = new Set(
-      all.map((s) => s.candidateName.trim().toLowerCase())
+      all.map((s) => s.ownerId || s.candidateName.trim().toLowerCase())
     ).size;
 
     const passed = completed.filter(

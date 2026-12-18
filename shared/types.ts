@@ -70,6 +70,8 @@ export const FollowUpNodeSchema = z.object({
   label: z.string(),
   prompt: z.string(),
   intent: z.string(),
+  /** 触发该追问前，上一轮回答必须命中其中任一关键词/短语 */
+  requires: z.array(z.string()).optional(),
   expectedPoints: z.array(PointMatcherSchema).min(1),
   /** 学生答崩时的标准示范（盲区三步法） */
   modelAnswer: z.string(),
@@ -241,12 +243,21 @@ export const AnswerTurnSchema = z.object({
   followUpLabel: z.string().optional(),
   /** 简历深挖题 id 与层数 */
   resumeProbeId: z.string().optional(),
+  /** 简历深挖当前层数：1 = 简历题，2 = 顺着你的回答的追问 */
   resumeLayer: z.number().int().min(1).max(2).optional(),
+  /** 追问时候选人当场指出了面试官引用/前提有误 */
+  premiseCorrected: z.boolean().optional(),
 });
 export type AnswerTurn = z.infer<typeof AnswerTurnSchema>;
 
 export const GroundingStrengthSchema = z.enum(['verbatim', 'clause', 'fallback', 'none']);
 export type GroundingStrength = z.infer<typeof GroundingStrengthSchema>;
+
+export const HitPointEvidenceSchema = z.object({
+  point: z.string(),
+  quote: z.string(),
+});
+export type HitPointEvidence = z.infer<typeof HitPointEvidenceSchema>;
 
 export const EvidenceItemSchema = z.object({
   questionIndex: z.number().int().min(1).max(6),
@@ -257,6 +268,12 @@ export const EvidenceItemSchema = z.object({
   suggestedRewrite: z.string().optional(),
   /** 证据可信度：逐字引用 / 语义等价 / 仅近似（未采信） */
   grounding: GroundingStrengthSchema.default('verbatim'),
+  /** 精确绑定到哪一轮（主线或追问）与原文字符区间 */
+  turnKind: QuestionKindSchema.optional(),
+  followUpId: z.string().optional(),
+  turnIndex: z.number().int().nonnegative().optional(),
+  quoteStart: z.number().int().nonnegative().optional(),
+  quoteEnd: z.number().int().nonnegative().optional(),
 });
 export type EvidenceItem = z.infer<typeof EvidenceItemSchema>;
 
@@ -278,8 +295,10 @@ export const FollowUpReviewSchema = z.object({
   score: z.number().int().min(0).max(20),
   maxScore: z.number().int().positive().default(20),
   hitPoints: z.array(z.string()),
+  hitPointEvidences: z.array(HitPointEvidenceSchema).optional(),
   missedPoints: z.array(z.string()),
   modelAnswer: z.string(),
+  premiseCorrected: z.boolean().optional(),
 });
 export type FollowUpReview = z.infer<typeof FollowUpReviewSchema>;
 
@@ -291,6 +310,7 @@ export const QuestionReviewSchema = z.object({
   score: z.number().int().min(0).max(20),
   maxScore: z.number().int().positive(),
   hitPoints: z.array(z.string()),
+  hitPointEvidences: z.array(HitPointEvidenceSchema).optional(),
   missedPoints: z.array(z.string()),
   referenceSkeleton: z.string(),
   /** 本题达到的最高深度层级 */
@@ -387,6 +407,7 @@ export const ResumeDeepDiveItemSchema = z.object({
   question: z.string(),
   answerExcerpt: z.string(),
   hitPoints: z.array(z.string()),
+  hitPointEvidences: z.array(HitPointEvidenceSchema).optional(),
   missedPoints: z.array(z.string()),
   layer2Question: z.string().optional(),
   layer2AnswerExcerpt: z.string().optional(),
@@ -419,6 +440,8 @@ export const EvidenceReportSchema = z.object({
   dimensions: z.array(DimensionScoreSchema).length(4),
   highlights: z.array(EvidenceItemSchema),
   deductions: z.array(EvidenceItemSchema),
+  /** 未通过逐字/语义核验的弱关联片段，单独存放，不作为加减分依据 */
+  unverifiedEvidences: z.array(EvidenceItemSchema).default([]),
   questionReviews: z.array(QuestionReviewSchema).length(5),
   nextActions: z.array(z.string()).min(1),
   facialCoaching: FacialCoachingSummarySchema.optional(),
@@ -482,6 +505,8 @@ export type AskedFollowUp = z.infer<typeof AskedFollowUpSchema>;
 
 export const InterviewSessionSchema = z.object({
   id: z.string(),
+  /** 服务端存储哈希后的匿名访问凭证，用于会话归属隔离 */
+  ownerId: z.string().optional(),
   candidateName: z.string(),
   roleId: z.string(),
   roleName: z.string(),
@@ -507,6 +532,25 @@ export const InterviewSessionSchema = z.object({
   resumeLayer: z.number().int().min(1).max(2).optional(),
 });
 export type InterviewSession = z.infer<typeof InterviewSessionSchema>;
+
+export const SessionSummarySchema = z.object({
+  id: z.string(),
+  candidateName: z.string(),
+  roleId: z.string(),
+  roleName: z.string(),
+  status: z.enum(['in_progress', 'completed']),
+  currentQuestionIndex: z.number().int().min(1).max(6),
+  createdAt: z.string(),
+  completedAt: z.string().optional(),
+  overallScore: z.number().int().min(0).max(100).optional(),
+  passThreshold: z.number().int().optional(),
+  attemptNumber: z.number().int().positive().default(1),
+  scoreDeltaFromPrevious: z.number().int().optional(),
+  scoreDeltaFromBaseline: z.number().int().optional(),
+  feedbackHelpfulnessRating: z.number().int().min(1).max(5).optional(),
+  followUpCount: z.number().int().nonnegative().default(0),
+});
+export type SessionSummary = z.infer<typeof SessionSummarySchema>;
 
 export const CreateSessionInputSchema = z.object({
   candidateName: z.string().trim().min(1, '请填写你的昵称或学号').max(40),

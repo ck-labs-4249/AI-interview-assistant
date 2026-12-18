@@ -90,33 +90,6 @@ export function restatementRatio(answerText: string, questionPrompt: string): nu
   return Number(bigramOverlapScore(answer, prompt).toFixed(2));
 }
 
-export interface PointMatchResult {
-  hit: boolean;
-  matchedBy?: string;
-  voidedByAntiPattern?: string;
-}
-
-/** 得分点匹配：关键词 ∪ 同义词，命中反例则作废。 */
-export function matchPoint(textLower: string, point: PointMatcher): PointMatchResult {
-  for (const anti of point.antiPatterns ?? []) {
-    if (textLower.includes(anti.toLowerCase())) {
-      return { hit: false, voidedByAntiPattern: anti };
-    }
-  }
-  const candidates = [...point.keywords, ...(point.synonyms ?? [])];
-  for (const kw of candidates) {
-    if (kw && textLower.includes(kw.toLowerCase())) {
-      return { hit: true, matchedBy: kw };
-    }
-  }
-  return { hit: false };
-}
-
-/** 深度层级权重：L1 记 1 分权重，L4 记 4 分权重。 */
-export function pointWeight(point: PointMatcher): number {
-  return point.level ?? 2;
-}
-
 const NEGATION_TOKENS = [
   '不',
   '没',
@@ -134,15 +107,205 @@ const NEGATION_TOKENS = [
   '不用',
 ];
 
-/** 关键词本身就以否定词开头时（如"没备份"），不再做否定语境抑制。 */
+const TRAILING_NEGATION_TOKENS = [
+  '不太会',
+  '不会',
+  '没用过',
+  '没做过',
+  '不熟悉',
+  '不太熟',
+  '不太懂',
+  '不了解',
+  '不清楚',
+  '没学过',
+  '没接触过',
+  '不懂',
+  '没配过',
+  '没写过',
+  '没测过',
+  '没用',
+  '没做',
+  '没碰过',
+  '不怎么会',
+];
+
+const CLAUSE_BREAK_RE = /[，。！？!?；;,\n]/;
+
+/** 关键词本身就以否定词开头时（如"没备份"、"不直接"），不再做否定语境抑制。 */
 function keywordStartsWithNegation(keyword: string): boolean {
   return NEGATION_TOKENS.some((token) => keyword.startsWith(token));
 }
 
+function sliceBeforeInClause(text: string, index: number, maxLen = 8): string {
+  const raw = text.slice(Math.max(0, index - maxLen), index);
+  const parts = raw.split(CLAUSE_BREAK_RE);
+  return parts[parts.length - 1] ?? '';
+}
+
+function sliceAfterInClause(text: string, endIndex: number, maxLen = 8): string {
+  const raw = text.slice(endIndex, Math.min(text.length, endIndex + maxLen));
+  const parts = raw.split(CLAUSE_BREAK_RE);
+  return parts[0] ?? '';
+}
+
 function hasNegationBefore(text: string, index: number): boolean {
-  const windowStart = Math.max(0, index - 8);
-  const window = text.slice(windowStart, index);
+  const window = sliceBeforeInClause(text, index, 8);
   return NEGATION_TOKENS.some((token) => window.includes(token));
+}
+
+export function hasNegationAround(textLower: string, index: number, kwLen: number): boolean {
+  if (hasNegationBefore(textLower, index)) return true;
+  const afterWindow = sliceAfterInClause(textLower, index + kwLen, 8);
+  return TRAILING_NEGATION_TOKENS.some((token) => afterWindow.includes(token));
+}
+
+function isNegationIntentPoint(point: PointMatcher, lowerKw: string): boolean {
+  if (keywordStartsWithNegation(lowerKw)) return true;
+  return /拒绝|停止|不[能可要碰做改留删遍历]|禁止|避免|无害|未授权|未隔离|不出网|无回显|无法延时/.test(
+    point.label
+  );
+}
+
+export interface ClauseSpan {
+  clause: string;
+  start: number;
+  end: number;
+}
+
+export function splitClausesWithSpans(text: string): ClauseSpan[] {
+  const spans: ClauseSpan[] = [];
+  const regex = /[^。！？!?；;\r\n]+/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const raw = match[0];
+    const leadWs = raw.match(/^\s*/)?.[0].length ?? 0;
+    const trailWs = raw.match(/\s*$/)?.[0].length ?? 0;
+    const start = match.index + leadWs;
+    const end = match.index + raw.length - trailWs;
+    if (end > start) {
+      spans.push({ clause: text.slice(start, end), start, end });
+    }
+  }
+  return spans;
+}
+
+function findClauseSpanAt(answerText: string, index: number): ClauseSpan | null {
+  const spans = splitClausesWithSpans(answerText);
+  if (spans.length === 0) return null;
+  const hit = spans.find((s) => index >= s.start && index < s.end);
+  return hit ?? spans[0];
+}
+
+export interface PointMatchResult {
+  hit: boolean;
+  matchedBy?: string;
+  voidedByAntiPattern?: string;
+  quote?: string;
+}
+
+export function findAffirmativeKeywordMatch(
+  answerText: string,
+  point: PointMatcher
+): { matchedBy: string; index: number; clause: string; start: number; end: number } | null {
+  const textLower = answerText.toLowerCase();
+  for (const anti of point.antiPatterns ?? []) {
+    if (anti && textLower.includes(anti.toLowerCase())) {
+      return null;
+    }
+  }
+
+  const candidates = [...point.keywords, ...(point.synonyms ?? [])];
+  for (const kw of candidates) {
+    if (!kw) continue;
+    const lowerKw = kw.toLowerCase();
+    let from = 0;
+    while (from <= textLower.length) {
+      const idx = textLower.indexOf(lowerKw, from);
+      if (idx < 0) break;
+      const allow =
+        isNegationIntentPoint(point, lowerKw) ||
+        !hasNegationAround(textLower, idx, lowerKw.length);
+      if (allow) {
+        const span = findClauseSpanAt(answerText, idx);
+        if (span && span.clause.trim().length > 0) {
+          return {
+            matchedBy: kw,
+            index: idx,
+            clause: truncateClause(span.clause),
+            start: span.start,
+            end: span.end,
+          };
+        }
+      }
+      from = idx + lowerKw.length;
+    }
+  }
+  return null;
+}
+
+export function matchPointWithEvidence(
+  answerText: string,
+  point: PointMatcher
+): PointMatchResult {
+  const textLower = answerText.toLowerCase();
+  for (const anti of point.antiPatterns ?? []) {
+    if (anti && textLower.includes(anti.toLowerCase())) {
+      return { hit: false, voidedByAntiPattern: anti };
+    }
+  }
+  const hit = findAffirmativeKeywordMatch(answerText, point);
+  if (!hit) return { hit: false };
+  return { hit: true, matchedBy: hit.matchedBy, quote: hit.clause };
+}
+
+/** 得分点匹配：关键词 ∪ 同义词，命中反例则作废，并过滤否定声明（如"抓包不太会"）。 */
+export function matchPoint(textLower: string, point: PointMatcher): PointMatchResult {
+  for (const anti of point.antiPatterns ?? []) {
+    if (anti && textLower.includes(anti.toLowerCase())) {
+      return { hit: false, voidedByAntiPattern: anti };
+    }
+  }
+  const candidates = [...point.keywords, ...(point.synonyms ?? [])];
+  for (const kw of candidates) {
+    if (!kw) continue;
+    const lowerKw = kw.toLowerCase();
+    let from = 0;
+    while (from <= textLower.length) {
+      const idx = textLower.indexOf(lowerKw, from);
+      if (idx < 0) break;
+      if (
+        isNegationIntentPoint(point, lowerKw) ||
+        !hasNegationAround(textLower, idx, lowerKw.length)
+      ) {
+        return { hit: true, matchedBy: kw };
+      }
+      from = idx + lowerKw.length;
+    }
+  }
+  return { hit: false };
+}
+
+export function hasAffirmativeTerm(answerText: string, terms: string[]): boolean {
+  const lower = answerText.toLowerCase();
+  for (const kw of terms) {
+    if (!kw) continue;
+    const lowerKw = kw.toLowerCase();
+    let from = 0;
+    while (from <= lower.length) {
+      const idx = lower.indexOf(lowerKw, from);
+      if (idx < 0) break;
+      if (keywordStartsWithNegation(lowerKw) || !hasNegationAround(lower, idx, lowerKw.length)) {
+        return true;
+      }
+      from = idx + lowerKw.length;
+    }
+  }
+  return false;
+}
+
+/** 深度层级权重：L1 记 1 分权重，L4 记 4 分权重。 */
+export function pointWeight(point: PointMatcher): number {
+  return point.level ?? 2;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { SubmitFeedbackInputSchema } from '../../shared/types.ts';
 import { InterviewEngine } from '../engine/interviewEngine.ts';
+import { getAccessContext, requireSessionAccess } from '../middleware/auth.ts';
 
 function csvCell(value: string | number | boolean | null): string {
   if (value === null || value === undefined) return '';
@@ -11,22 +12,33 @@ function csvCell(value: string | number | boolean | null): string {
   return str;
 }
 
-export function createFeedbackRouter(engine: InterviewEngine): Router {
+export function createFeedbackRouter(engine: InterviewEngine, adminToken?: string): Router {
   const router = Router();
+  const guard = requireSessionAccess(adminToken);
 
-  router.post('/sessions/:id/feedback', async (req, res, next) => {
+  router.post('/sessions/:id/feedback', guard, async (req, res, next) => {
     try {
       const input = SubmitFeedbackInputSchema.parse(req.body);
-      const session = await engine.submitFeedback(req.params.id, input);
+      const session = await engine.submitFeedback(
+        String(req.params.id),
+        input,
+        getAccessContext(res)
+      );
       res.json({ session });
     } catch (err) {
       next(err);
     }
   });
 
-  router.get('/analytics/export', async (req, res, next) => {
+  router.get('/analytics/export', guard, async (req, res, next) => {
     try {
-      const summary = await engine.getAnalyticsSummary();
+      const access = getAccessContext(res);
+      const wantsAll = req.query.scope === 'all' && access.isAdmin;
+      const ownerFilter =
+        wantsAll || (access.isAdmin && !access.ownerId) ? undefined : access.ownerId;
+      const summary = await engine.getAnalyticsSummary(
+        ownerFilter ? { ownerId: ownerFilter } : undefined
+      );
       const format = req.query.format === 'csv' ? 'csv' : 'json';
 
       if (format === 'csv') {

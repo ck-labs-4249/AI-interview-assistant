@@ -14,7 +14,14 @@ import {
   ShieldCheck,
   Server,
 } from 'lucide-react';
-import { api, type LLMSettingsPublic, type ProbeResult } from '../api/client.ts';
+import {
+  api,
+  ApiError,
+  getAdminToken,
+  setAdminToken,
+  type LLMSettingsPublic,
+  type ProbeResult,
+} from '../api/client.ts';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -43,10 +50,13 @@ export function SettingsDialog({ open, onClose, onSaved }: SettingsDialogProps) 
   const [loadingModels, setLoadingModels] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [adminRequired, setAdminRequired] = useState(false);
+  const [adminInput, setAdminInput] = useState(() => getAdminToken());
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setAdminRequired(false);
     try {
       const data = await api.getSettings();
       setSettings(data);
@@ -58,11 +68,19 @@ export function SettingsDialog({ open, onClose, onSaved }: SettingsDialogProps) 
         apiKey: '',
       });
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setAdminRequired(true);
+      }
       setError((err as Error).message);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleUnlockAdmin = () => {
+    setAdminToken(adminInput);
+    void load();
+  };
 
   useEffect(() => {
     if (open) {
@@ -409,6 +427,29 @@ export function SettingsDialog({ open, onClose, onSaved }: SettingsDialogProps) 
           {error && (
             <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-200">
               {error}
+            </div>
+          )}
+          {adminRequired && (
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+              <div className="text-xs font-semibold text-amber-900">
+                公网配置入口已锁定，请输入管理员口令（ADMIN_TOKEN）解锁
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={adminInput}
+                  onChange={(e) => setAdminInput(e.target.value)}
+                  placeholder="输入服务器配置的 ADMIN_TOKEN"
+                  className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleUnlockAdmin}
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                >
+                  解锁
+                </button>
+              </div>
             </div>
           )}
           {notice && (

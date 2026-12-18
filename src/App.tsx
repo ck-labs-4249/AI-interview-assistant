@@ -6,9 +6,15 @@ import type {
   PublicQuestion,
   RoleProfile,
   RoleSummary,
+  SessionSummary,
   SubmitFeedbackInput,
 } from '../shared/types.ts';
-import { api, type HealthResponse, type LLMSettingsPublic } from './api/client.ts';
+import {
+  api,
+  getOrCreateOwnerToken,
+  type HealthResponse,
+  type LLMSettingsPublic,
+} from './api/client.ts';
 import { RoleSelector, type ResumeDraft } from './components/RoleSelector.tsx';
 import { InterviewRoom } from './components/InterviewRoom.tsx';
 import { ReportView } from './components/ReportView.tsx';
@@ -25,13 +31,20 @@ export function App() {
   const [roles, setRoles] = useState<RoleSummary[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
   const [candidateName, setCandidateName] = useState<string>(() => {
-    return window.localStorage.getItem(CANDIDATE_STORAGE_KEY) || '信安求职同学';
+    const stored = window.localStorage.getItem(CANDIDATE_STORAGE_KEY);
+    if (stored && stored.trim() && stored !== '信安求职同学') {
+      return stored;
+    }
+    const suffix = getOrCreateOwnerToken().replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase();
+    const generated = `信安同学-${suffix || '01'}`;
+    window.localStorage.setItem(CANDIDATE_STORAGE_KEY, generated);
+    return generated;
   });
 
   const [activeSession, setActiveSession] = useState<InterviewSession | null>(null);
   const [activeRole, setActiveRole] = useState<RoleProfile | null>(null);
   const [currentQuestion, setCurrentQuestion] = useState<PublicQuestion | null>(null);
-  const [historySessions, setHistorySessions] = useState<InterviewSession[]>([]);
+  const [historySessions, setHistorySessions] = useState<SessionSummary[]>([]);
   const [historyFilter, setHistoryFilter] = useState<string>('');
   /** 简历草稿只留在内存里，不写 localStorage：这是最敏感的个人材料 */
   const [resumeDraft, setResumeDraft] = useState<ResumeDraft>({ text: '' });
@@ -39,6 +52,12 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const isAdminQuery =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('admin') === '1';
+  const showSettingsControls = !health?.settingsAdminOnly || isAdminQuery;
+  const completedCount = historySessions.filter((s) => s.status === 'completed').length;
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -196,7 +215,7 @@ export function App() {
             </div>
             <div>
               <div className="text-sm font-bold text-slate-900">
-                AI 模拟面试官 <span className="text-indigo-600">v0.1</span>
+                AI 模拟面试官 <span className="text-indigo-600">v0.3</span>
               </div>
               <div className="text-[11px] text-slate-500">
                 信息安全技术应用 · 练前备考工作台
@@ -205,34 +224,49 @@ export function App() {
           </button>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              title={
-                health?.mode === 'llm'
-                  ? `已连接：${health.model ?? ''}（点击修改配置）`
-                  : '当前为离线规则引擎，点击配置 API Key 启用大模型评分'
-              }
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                health?.mode === 'llm'
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100'
-                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
-              }`}
-            >
-              {health?.mode === 'llm' ? (
+            {showSettingsControls ? (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                title={
+                  health?.mode === 'llm'
+                    ? `已连接：${health.model ?? ''}（点击修改配置）`
+                    : '当前为离线规则引擎，点击配置 API Key 启用大模型评分'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  health?.mode === 'llm'
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100'
+                    : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
+                }`}
+              >
+                {health?.mode === 'llm' ? (
+                  <Cpu className="h-3 w-3" />
+                ) : (
+                  <KeyRound className="h-3 w-3" />
+                )}
+                <span className="hidden sm:inline">
+                  {health?.mode === 'llm'
+                    ? `LLM 已连接${health.model ? `（${health.model}）` : ''}`
+                    : '离线规则引擎 · 点此配置 Key'}
+                </span>
+                <span className="sm:hidden">
+                  {health?.mode === 'llm' ? 'LLM' : '配 Key'}
+                </span>
+              </button>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                  health?.mode === 'llm'
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                    : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                }`}
+              >
                 <Cpu className="h-3 w-3" />
-              ) : (
-                <KeyRound className="h-3 w-3" />
-              )}
-              <span className="hidden sm:inline">
-                {health?.mode === 'llm'
-                  ? `LLM 已连接${health.model ? `（${health.model}）` : ''}`
-                  : '离线规则引擎 · 点此配置 Key'}
+                <span className="hidden sm:inline">
+                  {health?.mode === 'llm' ? 'AI 面试引擎就绪' : '离线规则模式'}
+                </span>
               </span>
-              <span className="sm:hidden">
-                {health?.mode === 'llm' ? 'LLM' : '配 Key'}
-              </span>
-            </button>
+            )}
 
             <button
               type="button"
@@ -258,22 +292,24 @@ export function App() {
             >
               <History className="h-3.5 w-3.5" />
               进步档案
-              {historySessions.length > 0 && (
+              {completedCount > 0 && (
                 <span className="rounded-full bg-slate-200 px-1.5 py-0.2 text-[10px] text-slate-700">
-                  {historySessions.length}
+                  {completedCount}
                 </span>
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="打开大模型配置"
-              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">设置</span>
-            </button>
+            {showSettingsControls && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="打开大模型配置"
+                className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">设置</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -333,6 +369,18 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         onSaved={handleSettingsSaved}
       />
+
+      {!showSettingsControls && (
+        <footer className="mx-auto max-w-6xl px-4 pb-6 text-right text-[11px] text-slate-400 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="hover:text-slate-600"
+          >
+            管理员设置
+          </button>
+        </footer>
+      )}
     </div>
   );
 }
