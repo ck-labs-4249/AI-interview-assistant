@@ -24,8 +24,13 @@ describe('InterviewEngine：主线 → 追问 → 反问 状态机', () => {
     const repo = new InMemorySessionStore();
     const engine = new InterviewEngine(repo, null);
 
-    const start = await engine.startSession('信安2201-小李');
-    expect(start.role.id).toBe(DEFAULT_ROLE_ID);
+    const defaultStart = await engine.startSession('信安2201-默认岗位');
+    expect(defaultStart.role.id).toBe(DEFAULT_ROLE_ID);
+    expect(defaultStart.role.id).toBe('infosec-pentest');
+    expect(defaultStart.role.isDefault).toBe(true);
+
+    const start = await engine.startSession('信安2201-小李', 'infosec-soc-ops');
+    expect(start.role.id).toBe('infosec-soc-ops');
     expect(start.session.status).toBe('in_progress');
     expect(start.session.stage).toBe('main');
     expect(start.currentQuestion.kind).toBe('main');
@@ -115,7 +120,7 @@ describe('InterviewEngine：主线 → 追问 → 反问 状态机', () => {
     const repo = new InMemorySessionStore();
     const engine = new InterviewEngine(repo, null);
 
-    const start = await engine.startSession('信安2204-小陈');
+    const start = await engine.startSession('信安2204-小陈', 'infosec-soc-ops');
     const finished = await playToCompletion(engine, start.session.id, strongSocScript);
     const followUpCount = finished.turns.filter((t) => t.kind === 'followup').length;
 

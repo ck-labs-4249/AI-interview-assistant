@@ -4,8 +4,8 @@ export const infosecSocOpsRole: RoleProfile = {
   id: 'infosec-soc-ops',
   name: '安全运维 / SOC 初级工程师',
   major: '信息安全技术应用专业',
-  badge: '默认主岗 · 实习/应届高频',
-  isDefault: true,
+  badge: '实习/应届高频 · 运维监测方向',
+  isDefault: false,
   summary:
     '面向信息安全技术应用专业实习与校招主力岗位：端口与服务基础、告警研判与误报判断、Linux 入侵处置与溯源、实训复盘，以及值班场景下的操作合规底线。',
   interviewerPersona: {

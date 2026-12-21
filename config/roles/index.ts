@@ -3,11 +3,11 @@ import { infosecSocOpsRole } from './infosec-soc-ops.ts';
 import { infosecPentestRole } from './infosec-pentest.ts';
 import { infosecComplianceRole } from './infosec-compliance.ts';
 
-export const DEFAULT_ROLE_ID = infosecSocOpsRole.id;
+export const DEFAULT_ROLE_ID = infosecPentestRole.id;
 
 export const ROLE_PROFILES: RoleProfile[] = [
-  infosecSocOpsRole,
   infosecPentestRole,
+  infosecSocOpsRole,
   infosecComplianceRole,
 ];
 
@@ -19,7 +19,7 @@ export function getRoleById(roleId?: string): RoleProfile {
   if (roleId && ROLE_MAP.has(roleId)) {
     return ROLE_MAP.get(roleId)!;
   }
-  return infosecSocOpsRole;
+  return infosecPentestRole;
 }
 
 export function hasRole(roleId: string): boolean {
